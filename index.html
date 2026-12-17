@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=3">
+    <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
     <header class="site-header">
@@ -29,7 +29,7 @@
         <section class="catalog-controls" aria-label="Controles del catálogo">
             <label class="search-box" for="search-input">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
-                <input id="search-input" type="search" placeholder="Buscar bebida, marca o combo..." autocomplete="off">
+                <input id="search-input" type="search" enterkeyhint="search" placeholder="Buscar bebida, marca o combo..." autocomplete="off">
                 <button id="clear-search" type="button" aria-label="Limpiar búsqueda">×</button>
             </label>
             <div class="select-row">
@@ -90,23 +90,59 @@
                 <button class="icon-button" type="button" data-close-modal aria-label="Cerrar pedido">×</button>
             </div>
             <div id="cart-items"></div>
-            <div class="delivery-options">
-                <label><input type="radio" name="delivery" value="retiro" checked> Retiro</label>
-                <label><input type="radio" name="delivery" value="envio"> Envío</label>
+            <div id="ice-suggestion" class="ice-suggestion" hidden></div>
+            <div class="checkout-fields">
+                <label>
+                    Entrega
+                    <select id="delivery-select">
+                        <option value="retiro">Retiro en local</option>
+                        <option value="envio">Envío a domicilio</option>
+                    </select>
+                </label>
+                <p id="pickup-address" class="field-help">José María Gutiérrez 1248, Santa Fe Capital</p>
+                <label id="address-field" hidden>
+                    Dirección / barrio y referencia
+                    <input id="address-input" type="text" autocomplete="street-address" placeholder="Dirección, barrio y referencia">
+                </label>
+                <label>
+                    Medio de pago
+                    <select id="payment-select">
+                        <option value="efectivo">Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                    </select>
+                </label>
+                <label id="cash-field">
+                    ¿Con cuánto abonás? (opcional)
+                    <input id="cash-input" type="text" inputmode="decimal" placeholder="Para llevar cambio">
+                </label>
+                <label>
+                    Aclaraciones o sabores
+                    <input id="order-note" type="text" placeholder="Ej. Smirnoff sandía, Cepita naranja">
+                </label>
             </div>
-            <label class="note-field">
-                Nota opcional
-                <textarea id="order-note" rows="2" placeholder="Horario, dirección o aclaración"></textarea>
-            </label>
             <div class="cart-total">
                 <span>Total</span>
                 <strong id="cart-total">$0</strong>
             </div>
-            <button id="whatsapp-button" class="whatsapp-button" type="button">Enviar pedido por WhatsApp</button>
+            <div id="cart-savings" class="cart-savings" hidden></div>
+            <div class="checkout-actions">
+                <button id="copy-order-button" class="secondary-button" type="button">Copiar pedido</button>
+                <button id="whatsapp-button" class="whatsapp-button" type="button">Enviar por WhatsApp</button>
+            </div>
+            <button id="clear-cart-button" class="clear-cart-button" type="button">Vaciar carrito</button>
+        </section>
+    </div>
+
+    <div id="photo-modal" class="photo-modal" aria-hidden="true">
+        <div class="photo-backdrop" data-close-photo></div>
+        <section class="photo-panel" role="dialog" aria-modal="true" aria-labelledby="photo-title">
+            <button class="icon-button photo-close" type="button" data-close-photo aria-label="Cerrar foto">×</button>
+            <img id="photo-large" alt="">
+            <h2 id="photo-title"></h2>
         </section>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="script.js?v=3"></script>
+    <script src="script.js?v=4"></script>
 </body>
 </html>
