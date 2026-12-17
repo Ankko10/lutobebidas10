@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2">
+    <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
     <header class="site-header">
@@ -66,19 +66,20 @@
         </section>
     </main>
 
-    <footer>
-        <p>Desarrollado por Martin Uriel Antonini · Santa Fe, Argentina</p>
-        <a href="https://wa.me/5493425406314" target="_blank" rel="noopener noreferrer">
-            ¿Querés una web como esta? Contacto: 3425406314
-        </a>
-    </footer>
-
-    <div id="order-summary" class="order-summary" aria-hidden="true">
-        <div>
-            <span id="summary-count">0 ítems</span>
-            <strong id="summary-total">$0</strong>
+    <div id="fixed-bottom-container" class="fixed-bottom-container">
+        <div id="order-summary" class="order-summary" aria-hidden="true">
+            <div>
+                <span id="summary-count">0 ítems</span>
+                <strong id="summary-total">$0</strong>
+            </div>
+            <button id="view-order" type="button">Ver pedido</button>
         </div>
-        <button id="view-order" type="button">Ver pedido</button>
+        <footer>
+            <p>Desarrollado por Martin Uriel Antonini · Santa Fe, Argentina</p>
+            <a href="https://wa.me/5493425406314" target="_blank" rel="noopener noreferrer">
+                ¿Querés una web como esta? Contacto: 3425406314
+            </a>
+        </footer>
     </div>
 
     <div id="cart-modal" class="modal" aria-hidden="true">
@@ -106,6 +107,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="script.js?v=2"></script>
+    <script src="script.js?v=3"></script>
 </body>
 </html>

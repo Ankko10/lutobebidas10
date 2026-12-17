@@ -373,6 +373,7 @@ function updateCartUI() {
     elements.summaryTotal.textContent = formatCurrency(getCartTotal());
     elements.orderSummary.classList.toggle("visible", count > 0);
     elements.orderSummary.setAttribute("aria-hidden", count ? "false" : "true");
+    document.body.classList.toggle("cart-visible", count > 0);
     elements.whatsappButton.disabled = !state.cart.length;
 }
 
