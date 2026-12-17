@@ -300,6 +300,16 @@ body.cart-visible .catalog-section { padding-bottom: 150px; }
     border-radius: var(--radius);
 }
 .error-state { color: #ff9aa3; }
+.retry-button {
+    display: block;
+    margin: 12px auto 0;
+    padding: 9px 14px;
+    color: #ffffff;
+    background: var(--accent);
+    border: 0;
+    border-radius: 8px;
+    font-weight: 700;
+}
 .empty-actions {
     display: flex;
     flex-wrap: wrap;
@@ -482,6 +492,7 @@ footer a {
     border-radius: 8px;
     font-size: 0.72rem;
 }
+.ice-suggestion[hidden] { display: none; }
 .ice-suggestion button {
     padding: 7px 10px;
     color: #ffffff;

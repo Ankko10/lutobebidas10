@@ -5,6 +5,9 @@ const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTN74fW388f06
 const WHATSAPP_NUMBER = "5493424368831";
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
+const CATALOG_CACHE = "luto-catalog-cache";
+const CART_STORAGE = "luto-cart";
+const CHECKOUT_STORAGE = "luto-checkout";
 
 const COMBO_IDS = new Set([
     "910","912","913","914","915","916","917","920","921",
@@ -20,6 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
     cacheElements();
     bindEvents();
     loadCart();
+    loadCheckoutFields();
     loadProducts();
 });
 
@@ -28,7 +32,10 @@ function cacheElements() {
         "search-input","clear-search","category-select","sort-select","reload-button",
         "catalog-list","cart-button","cart-count","order-summary","summary-count",
         "summary-total","view-order","cart-modal","cart-items","cart-total",
-        "whatsapp-button","toast","order-note"
+        "whatsapp-button","copy-order-button","clear-cart-button","toast",
+        "delivery-select","pickup-address","address-field","address-input",
+        "payment-select","cash-field","cash-input","order-note","ice-suggestion",
+        "cart-savings","photo-modal","photo-large","photo-title"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
 
@@ -61,33 +68,79 @@ function bindEvents() {
     elements.cartButton.addEventListener("click", openCart);
     elements.viewOrder.addEventListener("click", openCart);
     elements.whatsappButton.addEventListener("click", sendWhatsAppOrder);
+    elements.copyOrderButton.addEventListener("click", copyOrder);
+    elements.clearCartButton.addEventListener("click", clearCartWithConfirmation);
+    elements.deliverySelect.addEventListener("change", updateCheckoutFields);
+    elements.paymentSelect.addEventListener("change", updateCheckoutFields);
+    ["deliverySelect","paymentSelect","addressInput","cashInput","orderNote"].forEach((key) =>
+        elements[key].addEventListener("change", saveCheckoutFields)
+    );
     document.querySelectorAll("[data-close-modal]").forEach((element) =>
         element.addEventListener("click", closeCart)
     );
+    document.querySelectorAll("[data-close-photo]").forEach((element) =>
+        element.addEventListener("click", closePhoto)
+    );
     document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") closeCart();
+        if (event.key === "Escape") {
+            closeCart();
+            closePhoto();
+        }
     });
 }
 
 async function loadProducts() {
+    const cached = readCatalogCache();
+    if (cached && !state.products.length) {
+        state.products = cached.products;
+        renderCategoryOptions();
+        renderCatalog();
+    }
+
     elements.reloadButton.disabled = true;
     elements.reloadButton.textContent = "Actualizando...";
-    elements.catalogList.innerHTML = '<p class="loading">Cargando productos...</p>';
+    if (!state.products.length) {
+        elements.catalogList.innerHTML = '<p class="loading">Cargando productos...</p>';
+    }
+
     try {
         const response = await fetch(SHEET_URL, { cache: "no-store" });
         if (!response.ok) throw new Error(`Respuesta ${response.status}`);
         const rows = parseCSV(await response.text());
-        state.products = rows.map(normalizeProduct).filter((product) => product && product.name);
-        if (!state.products.length) throw new Error("Hoja vacía");
+        const products = rows.map(normalizeProduct).filter((product) => product && product.name);
+        if (!products.length) throw new Error("Hoja vacía");
+        state.products = products;
+        writeCatalogCache(products);
         renderCategoryOptions();
         renderCatalog();
     } catch (error) {
         console.error("No se pudieron cargar los productos:", error);
-        elements.catalogList.innerHTML =
-            '<p class="error-state">No se pudo cargar el catálogo. Revisá la conexión y actualizá.</p>';
+        if (!state.products.length) {
+            elements.catalogList.innerHTML =
+                '<p class="error-state">No se pudo cargar el catálogo.<button id="retry-button" class="retry-button" type="button">Reintentar</button></p>';
+            document.getElementById("retry-button").addEventListener("click", loadProducts);
+        }
     } finally {
         elements.reloadButton.disabled = false;
         elements.reloadButton.textContent = "Actualizar";
+    }
+}
+
+function readCatalogCache() {
+    try {
+        const cached = JSON.parse(localStorage.getItem(CATALOG_CACHE) || "null");
+        if (cached && Array.isArray(cached.products) && cached.products.length) return cached;
+    } catch (error) {
+        console.warn("No se pudo leer el catálogo guardado:", error);
+    }
+    return null;
+}
+
+function writeCatalogCache(products) {
+    try {
+        localStorage.setItem(CATALOG_CACHE, JSON.stringify({ timestamp: Date.now(), products }));
+    } catch (error) {
+        console.warn("No se pudo guardar el catálogo:", error);
     }
 }
 
@@ -118,7 +171,8 @@ function parseCSV(csv) {
 }
 
 function normalizeHeader(value) {
-    return value.toString().replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+    return value.toString().replace(/^\uFEFF/, "").trim().toLowerCase()
+        .replace(/[\s_-]+/g, "");
 }
 
 function normalizeProduct(row) {
@@ -221,20 +275,18 @@ function renderCatalog() {
     }
     if (state.sort === "stock") products = products.filter((product) => !product.outOfStock);
     if (state.sort === "promos") products = products.filter((product) =>
-        product.promoPrice !== null && product.promoQty !== null
+        Number.isFinite(product.promoPrice) && Number.isFinite(product.promoQty)
     );
-    if (state.sort === "menor" || state.sort === "mayor") {
-        products.sort((a, b) => {
-            const priceA = effectivePrice(a), priceB = effectivePrice(b);
-            return state.sort === "menor" ? priceA - priceB : priceB - priceA;
-        });
-    } else {
-        products.sort((a, b) => a.name.localeCompare(b.name, "es"));
-    }
+    products.sort((a, b) => {
+        if (a.outOfStock !== b.outOfStock) return a.outOfStock ? 1 : -1;
+        if (state.sort === "menor") return effectivePrice(a) - effectivePrice(b);
+        if (state.sort === "mayor") return effectivePrice(b) - effectivePrice(a);
+        return a.name.localeCompare(b.name, "es");
+    });
 
     elements.catalogList.innerHTML = "";
     if (!products.length) {
-        elements.catalogList.innerHTML = '<p class="empty-state">No se encontraron productos.</p>';
+        renderNoResults();
         return;
     }
 
@@ -246,6 +298,27 @@ function renderCatalog() {
     } else {
         renderGroup("", products);
     }
+}
+
+function renderNoResults() {
+    const search = elements.searchInput.value.trim();
+    const message = search
+        ? `No encontramos "${search}".`
+        : "No se encontraron productos.";
+    const query = encodeURIComponent(`Hola Luto Bebidas, ¿tienen disponible "${search}"?`);
+    elements.catalogList.innerHTML =
+        `<p class="empty-state">${escapeHTML(message)}<span class="empty-actions">
+            <button type="button" id="view-all-button">Ver todo</button>
+            <a href="https://wa.me/${WHATSAPP_NUMBER}?text=${query}" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+        </span></p>`;
+    document.getElementById("view-all-button").addEventListener("click", () => {
+        elements.searchInput.value = "";
+        state.query = "";
+        state.category = "todos";
+        elements.categorySelect.value = "todos";
+        elements.clearSearch.classList.remove("visible");
+        renderCatalog();
+    });
 }
 
 function renderGroup(title, products) {
@@ -277,6 +350,10 @@ function createProductRow(product) {
         image.onerror = null;
         image.src = FALLBACK_IMAGE;
     };
+    image.addEventListener("click", () => {
+        if (image.src.includes(FALLBACK_IMAGE)) return;
+        openPhoto(image.src, product.name);
+    });
 
     const info = document.createElement("div");
     info.className = "product-info";
@@ -287,27 +364,32 @@ function createProductRow(product) {
     meta.className = "product-meta";
     meta.innerHTML = `<span>#${escapeHTML(product.id)}</span>`;
     if (product.outOfStock) meta.innerHTML += '<span>Sin stock</span>';
-    else if (product.promoPrice !== null && product.promoQty) {
+    else if (Number.isFinite(product.promoPrice) && Number.isFinite(product.promoQty)) {
         meta.innerHTML += `<span class="promo-tag">Promo x${product.promoQty}: ${formatCurrency(product.promoPrice)}</span>`;
     } else meta.innerHTML += `<span>${escapeHTML(categoryLabel(product.category))}</span>`;
     const price = document.createElement("div");
     price.className = "product-price";
     price.textContent = product.outOfStock ? "Sin stock" :
-        (product.price !== null ? formatCurrency(product.price) :
-            (product.promoPrice !== null && product.promoQty ? formatCurrency(product.promoPrice) : "Consultar precio"));
+        (Number.isFinite(product.price) ? formatCurrency(product.price) :
+            (Number.isFinite(product.promoPrice) ? formatCurrency(product.promoPrice) : "Consultar precio"));
+    if (!Number.isFinite(product.price) && Number.isFinite(product.promoPrice)) {
+        price.insertAdjacentHTML("beforeend", `<span class="pack-label">Pack x${product.promoQty}</span>`);
+    }
     info.append(name, meta, price);
 
     const current = state.cart.find((item) => item.id === product.id);
     const quantity = current ? current.quantity : 0;
     const controls = document.createElement("div");
     controls.className = "quantity-control";
+    const step = product.price === null && Number.isFinite(product.promoQty)
+        ? product.promoQty : 1;
     controls.innerHTML =
         `<button type="button" aria-label="Quitar ${escapeHTML(product.name)}">−</button>` +
         `<span class="${quantity ? "active" : ""}">${quantity}</span>` +
         `<button type="button" class="plus" aria-label="Agregar ${escapeHTML(product.name)}" ${product.outOfStock || !canAdd(product) ? "disabled" : ""}>+</button>`;
     const [minus, , plus] = controls.children;
-    minus.addEventListener("click", () => changeQuantity(product.id, -1));
-    plus.addEventListener("click", () => changeQuantity(product.id, 1));
+    minus.addEventListener("click", () => changeQuantity(product.id, -step));
+    plus.addEventListener("click", () => changeQuantity(product.id, step));
 
     row.append(image, info, controls);
     return row;
@@ -326,7 +408,8 @@ function getImagePath(image) {
 }
 
 function effectivePrice(product) {
-    return product.price ?? product.promoPrice ?? Infinity;
+    return Number.isFinite(product.price) ? product.price :
+        (Number.isFinite(product.promoPrice) ? product.promoPrice : Infinity);
 }
 
 function canAdd(product) {
@@ -341,15 +424,22 @@ function changeQuantity(id, change) {
     if (existing) {
         existing.quantity += change;
         if (existing.quantity <= 0) state.cart = state.cart.filter((item) => item.id !== id);
-    } else if (change > 0) state.cart.push({ ...product, quantity: 1 });
+    } else if (change > 0) state.cart.push({ ...product, quantity: change });
     saveCart();
     updateCartUI();
     renderCatalog();
     if (elements.cartModal.classList.contains("open")) renderCart();
+    if (change > 0) animateCart();
+}
+
+function animateCart() {
+    elements.cartButton.classList.remove("bump");
+    void elements.cartButton.offsetWidth;
+    elements.cartButton.classList.add("bump");
 }
 
 function calculateItemTotal(item) {
-    if (Number.isFinite(item.promoPrice) && item.promoQty &&
+    if (Number.isFinite(item.promoPrice) && Number.isFinite(item.promoQty) &&
         item.quantity >= item.promoQty) {
         const bundles = Math.floor(item.quantity / item.promoQty);
         const remainder = item.quantity % item.promoQty;
@@ -366,6 +456,15 @@ function getCartTotal() {
     }, 0);
 }
 
+function getCartSavings() {
+    return state.cart.reduce((total, item) => {
+        if (!Number.isFinite(item.promoPrice) || !Number.isFinite(item.promoQty) ||
+            item.quantity < item.promoQty || !Number.isFinite(item.price)) return total;
+        const regular = item.price * item.quantity;
+        return total + Math.max(0, regular - calculateItemTotal(item));
+    }, 0);
+}
+
 function updateCartUI() {
     const count = state.cart.reduce((total, item) => total + item.quantity, 0);
     elements.cartCount.textContent = count;
@@ -375,6 +474,7 @@ function updateCartUI() {
     elements.orderSummary.setAttribute("aria-hidden", count ? "false" : "true");
     document.body.classList.toggle("cart-visible", count > 0);
     elements.whatsappButton.disabled = !state.cart.length;
+    renderIceSuggestion();
 }
 
 function openCart() {
@@ -393,6 +493,8 @@ function renderCart() {
     if (!state.cart.length) {
         elements.cartItems.innerHTML = '<p class="empty-state">Tu carrito está vacío.</p>';
         elements.cartTotal.textContent = formatCurrency(0);
+        elements.cartSavings.hidden = true;
+        renderIceSuggestion();
         return;
     }
     state.cart.forEach((item) => {
@@ -407,13 +509,31 @@ function renderCart() {
         const total = calculateItemTotal(item);
         price.textContent = total === null ? "Consultar precio" : formatCurrency(total);
         info.append(name, price);
+
+        if (Number.isFinite(item.promoPrice) && Number.isFinite(item.promoQty)) {
+            const remainder = item.quantity % item.promoQty;
+            if (remainder > 0 && item.quantity < item.promoQty) {
+                const hint = document.createElement("span");
+                hint.className = "promo-hint";
+                hint.textContent = `Sumá ${item.promoQty - remainder} más y pagás ${formatCurrency(item.promoPrice)}`;
+                info.appendChild(hint);
+            } else if (remainder > 0) {
+                const hint = document.createElement("span");
+                hint.className = "promo-hint";
+                hint.textContent = `Sumá ${item.promoQty - remainder} más y pagás ${formatCurrency(item.promoPrice)}`;
+                info.appendChild(hint);
+            }
+        }
+
         const controls = document.createElement("div");
         controls.className = "quantity-control";
+        const step = item.price === null && Number.isFinite(item.promoQty)
+            ? item.promoQty : 1;
         controls.innerHTML = '<button type="button">−</button><span></span><button type="button" class="plus">+</button>';
         const [minus, quantity, plus] = controls.children;
         quantity.textContent = item.quantity;
-        minus.addEventListener("click", () => changeQuantity(item.id, -1));
-        plus.addEventListener("click", () => changeQuantity(item.id, 1));
+        minus.addEventListener("click", () => changeQuantity(item.id, -step));
+        plus.addEventListener("click", () => changeQuantity(item.id, step));
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "remove-button";
@@ -426,32 +546,151 @@ function renderCart() {
         elements.cartItems.appendChild(row);
     });
     elements.cartTotal.textContent = formatCurrency(getCartTotal());
+    const savings = getCartSavings();
+    elements.cartSavings.hidden = savings <= 0;
+    elements.cartSavings.textContent = savings > 0 ? `Ahorro total: ${formatCurrency(savings)}` : "";
+    renderIceSuggestion();
+}
+
+function renderIceSuggestion() {
+    const ice = state.products.find((product) => product.id === "1001" && !product.outOfStock);
+    const inCart = ice && state.cart.some((item) => item.id === ice.id);
+    if (!ice || inCart) {
+        elements.iceSuggestion.hidden = true;
+        elements.iceSuggestion.innerHTML = "";
+        return;
+    }
+    elements.iceSuggestion.hidden = false;
+    elements.iceSuggestion.innerHTML =
+        `<span>${escapeHTML(ice.name)} · ${formatCurrency(ice.price ?? ice.promoPrice)}</span>` +
+        '<button type="button">+ Sumar</button>';
+    elements.iceSuggestion.querySelector("button").addEventListener("click", () =>
+        changeQuantity(ice.id, 1)
+    );
+}
+
+function updateCheckoutFields() {
+    const isDelivery = elements.deliverySelect.value === "envio";
+    elements.pickupAddress.hidden = isDelivery;
+    elements.addressField.hidden = !isDelivery;
+    elements.cashField.hidden = elements.paymentSelect.value !== "efectivo";
+    saveCheckoutFields();
+}
+
+function saveCheckoutFields() {
+    try {
+        localStorage.setItem(CHECKOUT_STORAGE, JSON.stringify({
+            delivery: elements.deliverySelect.value,
+            address: elements.addressInput.value,
+            payment: elements.paymentSelect.value,
+            cash: elements.cashInput.value,
+            note: elements.orderNote.value
+        }));
+    } catch (error) {
+        console.warn("No se pudieron guardar los datos:", error);
+    }
+}
+
+function loadCheckoutFields() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(CHECKOUT_STORAGE) || "{}");
+        if (saved.delivery) elements.deliverySelect.value = saved.delivery;
+        if (saved.payment) elements.paymentSelect.value = saved.payment;
+        elements.addressInput.value = saved.address || "";
+        elements.cashInput.value = saved.cash || "";
+        elements.orderNote.value = saved.note || "";
+    } catch (error) {
+        console.warn("No se pudieron recuperar los datos:", error);
+    }
+    updateCheckoutFields();
+}
+
+function buildOrderMessage() {
+    const lines = ["Hola Luto Bebidas, quiero hacer este pedido:"];
+    const consult = [];
+    state.cart.forEach((item) => {
+        const total = calculateItemTotal(item);
+        const promo = Number.isFinite(item.promoPrice) && item.quantity >= item.promoQty
+            ? " (promo aplicada)" : "";
+        if (total === null) consult.push(`- ${item.name} x${item.quantity}: Consultar precio`);
+        else lines.push(`- ${item.name} x${item.quantity}: ${formatCurrency(total)}${promo}`);
+    });
+    const savings = getCartSavings();
+    if (savings > 0) lines.push(`Ahorro total: ${formatCurrency(savings)}`);
+    if (consult.length) lines.push("Consultar precio:", ...consult);
+    lines.push(`Total estimado: ${formatCurrency(getCartTotal())}`);
+    lines.push(`Entrega: ${elements.deliverySelect.value === "envio" ? "Envío a domicilio" : "Retiro en local"}`);
+    if (elements.deliverySelect.value === "envio") {
+        lines.push(`Dirección: ${elements.addressInput.value.trim() || "A completar"}`);
+    } else lines.push("Dirección de retiro: José María Gutiérrez 1248, Santa Fe Capital");
+    lines.push(`Medio de pago: ${elements.paymentSelect.value === "efectivo" ? "Efectivo" : "Transferencia"}`);
+    if (elements.paymentSelect.value === "efectivo" && elements.cashInput.value.trim()) {
+        lines.push(`Vuelto / abonás con: ${elements.cashInput.value.trim()}`);
+    }
+    if (elements.orderNote.value.trim()) lines.push(`Aclaraciones: ${elements.orderNote.value.trim()}`);
+    return lines.join("\n");
 }
 
 function sendWhatsAppOrder() {
     if (!state.cart.length) return;
-    const delivery = document.querySelector('input[name="delivery"]:checked').value;
-    const note = elements.orderNote.value.trim();
-    const lines = ["Hola Luto Bebidas, quiero hacer este pedido:"];
-    state.cart.forEach((item) => {
-        const total = calculateItemTotal(item);
-        lines.push(`- ${item.name} x${item.quantity}: ${total === null ? "Consultar precio" : formatCurrency(total)}`);
-    });
-    lines.push(`Total: ${formatCurrency(getCartTotal())}`);
-    lines.push(`Entrega: ${delivery === "envio" ? "Envío" : "Retiro"}`);
-    if (note) lines.push(`Nota: ${note}`);
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join("\n"))}`,
+    saveCheckoutFields();
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildOrderMessage())}`,
         "_blank", "noopener");
 }
 
+async function copyOrder() {
+    if (!state.cart.length) return;
+    try {
+        await navigator.clipboard.writeText(buildOrderMessage());
+        showToast("Pedido copiado");
+    } catch (error) {
+        showToast("No se pudo copiar el pedido");
+    }
+}
+
+function clearCartWithConfirmation() {
+    if (elements.clearCartButton.dataset.confirm !== "true") {
+        elements.clearCartButton.dataset.confirm = "true";
+        elements.clearCartButton.textContent = "Tocá otra vez para vaciar";
+        elements.clearCartButton.classList.add("confirming");
+        window.setTimeout(() => {
+            elements.clearCartButton.dataset.confirm = "false";
+            elements.clearCartButton.textContent = "Vaciar carrito";
+            elements.clearCartButton.classList.remove("confirming");
+        }, 2500);
+        return;
+    }
+    state.cart = [];
+    saveCart();
+    updateCartUI();
+    renderCart();
+    renderCatalog();
+    elements.clearCartButton.dataset.confirm = "false";
+    elements.clearCartButton.textContent = "Vaciar carrito";
+    elements.clearCartButton.classList.remove("confirming");
+}
+
+function openPhoto(src, name) {
+    elements.photoLarge.src = src;
+    elements.photoLarge.alt = name;
+    elements.photoTitle.textContent = name;
+    elements.photoModal.classList.add("open");
+    elements.photoModal.setAttribute("aria-hidden", "false");
+}
+
+function closePhoto() {
+    elements.photoModal.classList.remove("open");
+    elements.photoModal.setAttribute("aria-hidden", "true");
+}
+
 function saveCart() {
-    try { localStorage.setItem("luto-cart", JSON.stringify(state.cart)); }
+    try { localStorage.setItem(CART_STORAGE, JSON.stringify(state.cart)); }
     catch (error) { console.warn("No se pudo guardar el carrito:", error); }
 }
 
 function loadCart() {
     try {
-        const saved = JSON.parse(localStorage.getItem("luto-cart") || "[]");
+        const saved = JSON.parse(localStorage.getItem(CART_STORAGE) || "[]");
         if (Array.isArray(saved)) state.cart = saved.filter((item) =>
             item && typeof item.id === "string" &&
             Number.isFinite(item.quantity) && item.quantity > 0
@@ -467,4 +706,13 @@ function formatCurrency(value) {
     return new Intl.NumberFormat("es-AR", {
         style: "currency", currency: "ARS", maximumFractionDigits: 0
     }).format(Number.isFinite(value) ? value : 0);
+}
+
+function showToast(message) {
+    elements.toast.textContent = message;
+    elements.toast.classList.add("visible");
+    window.clearTimeout(showToast.timeout);
+    showToast.timeout = window.setTimeout(() =>
+        elements.toast.classList.remove("visible"), 1800
+    );
 }
