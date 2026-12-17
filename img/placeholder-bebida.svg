@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 210" role="img" aria-labelledby="title description">
+  <title id="title">Imagen de bebida no disponible</title>
+  <desc id="description">Ícono minimalista de una copa de bebida sobre fondo oscuro</desc>
+  <rect width="240" height="210" rx="18" fill="#1b1b1b"/>
+  <circle cx="120" cy="101" r="68" fill="#242424" stroke="#343434" stroke-width="2"/>
+  <path d="M84 61h72l-8 32c-3 13-14 22-28 22s-25-9-28-22l-8-32Z" fill="none" stroke="#f4f4f4" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M92 78h56" stroke="#e63946" stroke-width="5" stroke-linecap="round"/>
+  <path d="M120 115v31M101 146h38" fill="none" stroke="#f4f4f4" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="155" cy="54" r="4" fill="#e63946"/>
+</svg>

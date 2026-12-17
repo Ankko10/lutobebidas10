@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#111111">
-    <title>Luto Bebidas - Distribuidora Online</title>
+    <title>Luto Bebidas - Catálogo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
@@ -12,81 +12,91 @@
 </head>
 <body>
     <header class="site-header">
-        <a class="brand" href="#" aria-label="Ir al inicio">
+        <div class="brand">
             <img src="img/logo-luto.png" alt="Luto Bebidas" class="brand-logo">
-            <span class="brand-copy">
-                <strong>Luto</strong>
-                <small>Bebidas</small>
-            </span>
-        </a>
-
-        <label class="search-box" for="search-input">
-            <span aria-hidden="true">⌕</span>
-            <input id="search-input" type="search" placeholder="Buscar bebidas..." autocomplete="off">
-        </label>
-
-        <button id="cart-button" class="cart-button" type="button" aria-label="Abrir carrito">
-            <span aria-hidden="true">Carrito</span>
+            <div>
+                <strong>Luto Bebidas</strong>
+                <span>Catálogo de bebidas</span>
+            </div>
+        </div>
+        <button id="cart-button" class="cart-button" type="button" aria-label="Abrir pedido">
+            <span>Carrito</span>
             <strong id="cart-count">0</strong>
         </button>
     </header>
 
     <main>
-        <section class="hero" aria-labelledby="hero-title">
-            <div>
-                <p class="eyebrow">Distribuidora online</p>
-                <h1 id="hero-title">Todo para tu próximo encuentro</h1>
-                <p>Consultá el catálogo actualizado y armá tu pedido desde el celular.</p>
-                <a href="#catalogo" class="primary-action">Ver catálogo</a>
+        <section class="catalog-controls" aria-label="Controles del catálogo">
+            <label class="search-box" for="search-input">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
+                <input id="search-input" type="search" placeholder="Buscar bebida, marca o combo..." autocomplete="off">
+                <button id="clear-search" type="button" aria-label="Limpiar búsqueda">×</button>
+            </label>
+            <div class="select-row">
+                <label>
+                    <span>Categoría</span>
+                    <select id="category-select">
+                        <option value="todos">Todas las categorías</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Mostrar</span>
+                    <select id="sort-select">
+                        <option value="todos">Todos</option>
+                        <option value="stock">Con stock</option>
+                        <option value="promos">Promos por cantidad</option>
+                        <option value="menor">Menor precio</option>
+                        <option value="mayor">Mayor precio</option>
+                    </select>
+                </label>
             </div>
         </section>
 
-        <section id="combos" class="combos-section" aria-labelledby="combos-title">
-            <div class="section-heading">
+        <section class="catalog-section" aria-labelledby="catalog-title">
+            <div class="catalog-heading">
                 <div>
-                    <p class="eyebrow">Elegí rápido</p>
-                    <h2 id="combos-title">Combos destacados</h2>
-                </div>
-                <button class="text-button" type="button" data-filter="combos">Ver todos</button>
-            </div>
-            <div id="combos-grid" class="combos-grid" aria-live="polite">
-                <p class="loading">Cargando combos...</p>
-            </div>
-        </section>
-
-        <section id="catalogo" class="catalog-section" aria-labelledby="catalog-title">
-            <div class="section-heading">
-                <div>
-                    <p class="eyebrow">Catálogo completo</p>
-                    <h2 id="catalog-title">Bebidas y promociones</h2>
+                    <p class="eyebrow">Catálogo actualizado</p>
+                    <h1 id="catalog-title">Bebidas y combos</h1>
                 </div>
                 <button id="reload-button" class="text-button" type="button">Actualizar</button>
             </div>
-
-            <nav id="category-filters" class="category-filters" aria-label="Filtrar por categoría">
-                <button class="filter-button active" type="button" data-filter="todos">Todos</button>
-            </nav>
-
-            <div id="catalog-grid" class="catalog-grid" aria-live="polite">
+            <div id="catalog-list" class="catalog-list" aria-live="polite">
                 <p class="loading">Cargando productos...</p>
             </div>
         </section>
     </main>
 
-    <footer class="site-footer">
-        <img src="img/logo-luto.png" alt="" class="footer-logo">
-        <p>Luto Bebidas - Distribuidora Online</p>
-        <a href="https://instagram.com/luto.bebidas" target="_blank" rel="noopener">Instagram</a>
+    <footer>
+        <p>Desarrollado por Martin Uriel Antonini · Santa Fe, Argentina</p>
+        <a href="https://wa.me/5493425406314" target="_blank" rel="noopener noreferrer">
+            ¿Querés una web como esta? Contacto: 3425406314
+        </a>
     </footer>
+
+    <div id="order-summary" class="order-summary" aria-hidden="true">
+        <div>
+            <span id="summary-count">0 ítems</span>
+            <strong id="summary-total">$0</strong>
+        </div>
+        <button id="view-order" type="button">Ver pedido</button>
+    </div>
 
     <div id="cart-modal" class="modal" aria-hidden="true">
         <div class="modal-backdrop" data-close-modal></div>
         <section class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title">
             <div class="modal-heading">
                 <h2 id="cart-title">Tu pedido</h2>
-                <button class="icon-button" type="button" data-close-modal aria-label="Cerrar carrito">×</button>
+                <button class="icon-button" type="button" data-close-modal aria-label="Cerrar pedido">×</button>
             </div>
             <div id="cart-items"></div>
+            <div class="delivery-options">
+                <label><input type="radio" name="delivery" value="retiro" checked> Retiro</label>
+                <label><input type="radio" name="delivery" value="envio"> Envío</label>
+            </div>
+            <label class="note-field">
+                Nota opcional
+                <textarea id="order-note" rows="2" placeholder="Horario, dirección o aclaración"></textarea>
+            </label>
             <div class="cart-total">
                 <span>Total</span>
                 <strong id="cart-total">$0</strong>
@@ -96,7 +106,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
     <script src="script.js"></script>
 </body>
 </html>
