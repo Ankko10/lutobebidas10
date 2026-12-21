@@ -203,6 +203,7 @@ body.cart-visible .catalog-section { padding-bottom: 150px; }
     grid-template-columns: 58px minmax(0, 1fr) auto;
     gap: 11px;
     align-items: center;
+    height: auto;
     min-height: 84px;
     padding: 10px;
     background: var(--surface);
@@ -223,14 +224,20 @@ body.cart-visible .catalog-section { padding-bottom: 150px; }
     background: #ffffff;
     border-radius: 9px;
 }
-.product-info { min-width: 0; }
+.product-info {
+    min-width: 0;
+    overflow: visible;
+}
 .product-name {
     margin: 0 0 4px;
-    overflow: hidden;
+    overflow: visible;
     font-size: 0.86rem;
     font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.25;
 }
 .product-meta {
     display: flex;
@@ -644,4 +651,67 @@ footer a {
         transform: translateY(-50%);
     }
     .order-summary { margin-right: 24px; }
+}
+
+@media (max-width: 480px) {
+    .product-row {
+        grid-template-columns: 52px minmax(0, 1fr) auto;
+        grid-template-areas:
+            "image name name"
+            "image meta meta"
+            "image price controls";
+        grid-template-rows: auto auto auto;
+        gap: 4px 10px;
+        align-items: start;
+        height: auto;
+        min-height: 0;
+        padding: 10px;
+    }
+
+    .product-row .product-image {
+        grid-area: image;
+        width: 52px;
+        height: 52px;
+        align-self: start;
+    }
+
+    .product-row .product-info {
+        display: contents;
+    }
+
+    .product-row .product-name {
+        grid-area: name;
+        margin: 0;
+        min-width: 0;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        line-height: 1.25;
+    }
+
+    .product-row .product-meta {
+        grid-area: meta;
+        min-width: 0;
+        margin-top: 2px;
+    }
+
+    .product-row .product-price {
+        grid-area: price;
+        align-self: center;
+        margin-top: 2px;
+        min-width: 0;
+    }
+
+    .product-row .quantity-control {
+        grid-area: controls;
+        align-self: center;
+        justify-self: end;
+    }
+
+    .product-row .quantity-control button {
+        width: 30px;
+        height: 30px;
+    }
 }
