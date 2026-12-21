@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#121212">
+    <title>Luto Bebidas - Administración</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #121212;
+            --card: #1a1a1a;
+            --card-soft: #222222;
+            --border: #2a2a2a;
+            --text: #ffffff;
+            --muted: #a8a8a8;
+            --green: #25D366;
+            --red: #e74c3c;
+            --yellow: #f1c40f;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Montserrat", Arial, sans-serif;
+            line-height: 1.45;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button, input, select { font: inherit; color: inherit; }
+        button { cursor: pointer; }
+        button:disabled { opacity: .55; cursor: wait; }
+        h1, h2, h3 { font-family: "Playfair Display", Georgia, serif; margin: 0; }
+        [hidden] { display: none !important; }
+
+        /* ---------- Controles comunes ---------- */
+        .input, .select {
+            width: 100%;
+            min-height: 46px;
+            padding: 10px 12px;
+            background: var(--card-soft);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            outline: none;
+        }
+        .input:focus, .select:focus { border-color: var(--green); }
+        .input[readonly] { color: var(--red); font-weight: 600; }
+        .btn {
+            min-height: 44px;
+            padding: 10px 16px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--card-soft);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .btn-green { background: var(--green); border-color: var(--green); color: #0b0b0b; }
+        .btn-red { background: transparent; border-color: var(--red); color: var(--red); }
+        .btn-small { min-height: 36px; padding: 6px 12px; font-size: .85rem; }
+        .label { display: block; margin: 14px 0 6px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+        .hint { margin: 6px 0 0; font-size: .78rem; color: var(--muted); }
+
+        /* ---------- Login ---------- */
+        .login {
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            padding: 28px 22px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            text-align: center;
+        }
+        .login-card img { width: 72px; height: 72px; object-fit: contain; }
+        .login-card h1 { margin: 10px 0 4px; font-size: 1.6rem; }
+        .login-card p { margin: 0 0 18px; color: var(--muted); font-size: .9rem; }
+        .login-card .btn { width: 100%; margin-top: 12px; }
+        .login-error { margin-top: 12px; color: var(--red); font-size: .88rem; min-height: 1.2em; }
+
+        /* ---------- Encabezado y pestañas ---------- */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: rgba(18, 18, 18, .96);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+        }
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .brand img { width: 38px; height: 38px; object-fit: contain; }
+        .brand h1 { font-size: 1.15rem; }
+        .brand span { display: block; font-size: .75rem; color: var(--muted); }
+        .header-actions { display: flex; gap: 8px; }
+        .tabs { display: flex; padding: 0 16px; gap: 4px; }
+        .tab {
+            flex: 1;
+            padding: 12px 8px;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--green); }
+
+        main { max-width: 820px; margin: 0 auto; padding: 16px 16px 110px; }
+
+        /* ---------- Productos ---------- */
+        .toolbar { display: grid; gap: 10px; margin-bottom: 12px; }
+        .toolbar-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+        .counter { margin: 4px 0 12px; font-size: .82rem; color: var(--muted); }
+        .list { display: grid; gap: 10px; }
+        .product {
+            display: grid;
+            grid-template-columns: 56px 1fr;
+            gap: 12px;
+            padding: 12px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .product img {
+            width: 56px;
+            height: 56px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 8px;
+        }
+        .product-name { margin: 0; font-weight: 600; font-size: .95rem; overflow-wrap: anywhere; }
+        .product-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: .84rem; }
+        .chip {
+            padding: 2px 8px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--muted);
+            font-size: .75rem;
+        }
+        .price { font-weight: 700; }
+        .price-out { color: var(--red); font-weight: 700; }
+        .price-missing, .price-weird { color: var(--yellow); font-weight: 600; }
+        .promo { color: var(--green); font-size: .8rem; font-weight: 600; }
+        .product-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+        .empty {
+            padding: 30px 16px;
+            text-align: center;
+            color: var(--muted);
+            background: var(--card);
+            border: 1px dashed var(--border);
+            border-radius: var(--radius);
+        }
+
+        /* ---------- Categorías ---------- */
+        .add-category { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-bottom: 16px; }
+        .category {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 14px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .category strong { display: block; overflow-wrap: anywhere; }
+        .category span { font-size: .8rem; color: var(--muted); }
+        .category-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+        /* ---------- Modal ---------- */
+        .modal {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            background: rgba(0, 0, 0, .7);
+        }
+        .modal-card {
+            width: 100%;
+            max-width: 560px;
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: 20px 18px 22px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 18px 18px 0 0;
+        }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; }
+        .modal-head h2 { font-size: 1.3rem; }
+        .close { background: none; border: none; font-size: 1.6rem; line-height: 1; color: var(--muted); padding: 4px 8px; }
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .price-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+        .img-row { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; }
+        .img-row img { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; }
+        .modal-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 22px; }
+
+        /* ---------- Mensajes de estado ---------- */
+        .status {
+            position: fixed;
+            left: 50%;
+            bottom: 18px;
+            z-index: 60;
+            transform: translateX(-50%);
+            width: calc(100% - 32px);
+            max-width: 520px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 14px;
+            background: #262626;
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--muted);
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+            font-size: .9rem;
+        }
+        .status.success { border-left-color: var(--green); }
+        .status.error { border-left-color: var(--red); }
+        .status button { background: none; border: none; color: var(--muted); font-size: 1.2rem; padding: 0 4px; }
+
+        @media (min-width: 700px) {
+            .toolbar { grid-template-columns: 1fr 220px auto; }
+            .toolbar-row { display: contents; }
+            .product { grid-template-columns: 56px 1fr auto; align-items: center; }
+            .product-actions { grid-column: auto; }
+            .modal { align-items: center; }
+            .modal-card { border-radius: 18px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===================== LOGIN ===================== -->
+    <section id="login-view" class="login">
+        <form id="login-form" class="login-card" autocomplete="on">
+            <img src="img/logo-luto.png" alt="Luto Bebidas">
+            <h1>Administración</h1>
+            <p>Ingresá la contraseña para editar el catálogo.</p>
+            <input id="login-password" class="input" type="password" placeholder="Contraseña"
+                   autocomplete="current-password" required>
+            <button id="login-button" class="btn btn-green" type="submit">Ingresar</button>
+            <div id="login-error" class="login-error" role="alert"></div>
+        </form>
+    </section>
+
+    <!-- ===================== PANEL ===================== -->
+    <div id="app-view" hidden>
+        <header class="header">
+            <div class="header-top">
+                <div class="brand">
+                    <img src="img/logo-luto.png" alt="">
+                    <div>
+                        <h1>Luto Bebidas</h1>
+                        <span>Panel de administración</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <a class="btn btn-small" href="index.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Ver tienda</a>
+                    <button id="logout-button" class="btn btn-small" type="button">Cerrar sesión</button>
+                </div>
+            </div>
+            <nav class="tabs" role="tablist">
+                <button class="tab" role="tab" aria-selected="true" data-tab="products">Productos</button>
+                <button class="tab" role="tab" aria-selected="false" data-tab="categories">Categorías</button>
+            </nav>
+        </header>
+
+        <main>
+            <!-- Pestaña Productos -->
+            <section id="tab-products">
+                <div class="toolbar">
+                    <input id="search" class="input" type="search" placeholder="Buscar por nombre, categoría o id">
+                    <div class="toolbar-row">
+                        <select id="filter-category" class="select" aria-label="Filtrar por categoría"></select>
+                        <button id="new-product" class="btn btn-green" type="button">+ Nuevo producto</button>
+                    </div>
+                </div>
+                <p id="counter" class="counter"></p>
+                <div id="product-list" class="list"></div>
+                <p class="hint">Los cambios se guardan al instante en la planilla. La tienda puede tardar unos minutos en mostrarlos.</p>
+            </section>
+
+            <!-- Pestaña Categorías -->
+            <section id="tab-categories" hidden>
+                <form id="add-category-form" class="add-category">
+                    <input id="new-category-name" class="input" type="text" placeholder="Nueva categoría (ej: aperitivos)" maxlength="60" required>
+                    <button class="btn btn-green" type="submit">Agregar</button>
+                </form>
+                <div id="category-list" class="list"></div>
+                <p class="hint">Una categoría nueva aparece en el selector de productos y queda guardada en la planilla cuando le asignás al menos un producto.</p>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================== MODAL PRODUCTO ===================== -->
+    <div id="product-modal" class="modal" hidden>
+        <form id="product-form" class="modal-card" novalidate>
+            <div class="modal-head">
+                <h2 id="modal-title">Nuevo producto</h2>
+                <button class="close" type="button" data-close aria-label="Cerrar">&times;</button>
+            </div>
+
+            <label class="label" for="f-name">Nombre *</label>
+            <input id="f-name" class="input" type="text" maxlength="120" placeholder="Ej: Fernet Branca 750ml" required>
+
+            <label class="label" for="f-category">Categoría *</label>
+            <select id="f-category" class="select" required></select>
+            <input id="f-category-new" class="input" type="text" maxlength="60" placeholder="Nombre de la nueva categoría" style="margin-top:8px" hidden>
+
+            <label class="label" for="f-price">Precio</label>
+            <div class="price-row">
+                <input id="f-price" class="input" type="text" inputmode="numeric" placeholder="Ej: 12500">
+                <button id="toggle-stock" class="btn btn-small" type="button">Marcar sin stock</button>
+            </div>
+
+            <div class="row-2">
+                <div>
+                    <label class="label" for="f-promo-price">Precio promo</label>
+                    <input id="f-promo-price" class="input" type="text" inputmode="numeric" placeholder="Ej: 22000">
+                </div>
+                <div>
+                    <label class="label" for="f-promo-qty">Cantidad promo</label>
+                    <input id="f-promo-qty" class="input" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej: 2">
+                </div>
+            </div>
+            <p class="hint">Promo = precio total al llevar esa cantidad (ej: 2 unidades a $22.000). Dejá ambos vacíos si no hay promo.</p>
+
+            <label class="label" for="f-img">Imagen (archivo en la carpeta img/ o URL)</label>
+            <div class="img-row">
+                <input id="f-img" class="input" type="text" maxlength="300" placeholder="Ej: fernet750.png" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <img id="f-img-preview" alt="Vista previa">
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn" type="button" data-close>Cancelar</button>
+                <button id="save-product" class="btn btn-green" type="submit">Guardar</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- ===================== ESTADO ===================== -->
+    <div id="status" class="status" role="status" aria-live="polite" hidden>
+        <span id="status-text"></span>
+        <button id="status-close" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+
+    <script>
+        // =====================================================================
+        // CONFIGURACIÓN: pegá acá la URL de la aplicación web (termina en /exec)
+        // =====================================================================
+        const APPS_SCRIPT_URL = "PEGAR_AQUI_LA_URL_DE_WEB_APP";
+
+        const IMAGE_FOLDER = "img/";
+        const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
+        const TOKEN_KEY = "lutoAdminToken";
+        const EXTRA_CATEGORIES_KEY = "lutoAdminCategoriasNuevas";
+        const SIN_STOCK = "sin stock";
+        const NEW_CATEGORY_OPTION = "__nueva__";
+
+        const state = {
+            products: [],
+            categories: [],          // [{ name, count }] desde la planilla
+            extraCategories: loadExtraCategories(), // agregadas en el panel, aún sin productos
+            editingId: null,         // null = producto nuevo
+            busy: false
+        };
+
+        const $ = (id) => document.getElementById(id);
+
+        // ---------------------------------------------------------------------
+        // Comunicación con Google Apps Script
+        // ---------------------------------------------------------------------
+
+        function isConfigured() {
+            return /^https:\/\/script\.google\.com\/.+\/exec$/.test(APPS_SCRIPT_URL.trim());
+        }
+
+        async function readJson(response) {
+            if (!response.ok) throw new Error(`Error de conexión (${response.status}).`);
+            try {
+                return await response.json();
+            } catch {
+                throw new Error("La URL no devolvió datos válidos. Revisá que la aplicación web tenga acceso \"Cualquier usuario\".");
+            }
+        }
+
+        /** POST con text/plain para evitar el bloqueo de CORS de Apps Script. */
+        async function api(action, payload = {}, token = getToken()) {
+            let response;
+            try {
+                response = await fetch(APPS_SCRIPT_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({ ...payload, action, token })
+                });
+            } catch {
+                throw new Error("Sin conexión con Google. Revisá internet e intentá de nuevo.");
+            }
+            const data = await readJson(response);
+            if (!data.ok) {
+                if (data.error === "Contraseña incorrecta" && action !== "login") {
+                    logout("Tu sesión ya no es válida. Ingresá de nuevo.");
+                }
+                throw new Error(data.error || "Error desconocido.");
+            }
+            return data;
+        }
+
+        async function loadData() {
+            showStatus("Cargando productos…");
+            try {
+                let response;
+                try {
+                    response = await fetch(`${APPS_SCRIPT_URL}?action=list&t=${Date.now()}`);
+                } catch {
+                    throw new Error("Sin conexión con Google. Revisá internet e intentá de nuevo.");
+                }
+                const data = await readJson(response);
+                if (!data.ok) throw new Error(data.error);
+                state.products = data.products;
+                state.categories = data.categories;
+                // Las categorías "nuevas" que ya tienen productos pasan a ser normales.
+                const existing = new Set(state.categories.map((c) => c.name));
+                state.extraCategories = state.extraCategories.filter((c) => !existing.has(c));
+                saveExtraCategories();
+                renderAll();
+                hideStatus();
+                return true;
+            } catch (error) {
+                showStatus(`No se pudieron cargar los productos: ${error.message}`, "error");
+                return false;
+            }
+        }
+
+        /** Ejecuta una operación de escritura con mensajes de estado y recarga. */
+        async function runWrite(action, payload, successMessage) {
+            if (state.busy) return false;
+            setBusy(true);
+            showStatus("Guardando…");
+            try {
+                const data = await api(action, payload);
+                const message = data.message || successMessage || "Cambios guardados";
+                if (await loadData()) showStatus(message, "success");
+                else showStatus(`${message} Pero no se pudo recargar la lista: tocá F5.`, "error");
+                return true;
+            } catch (error) {
+                showStatus(`Error: ${error.message}`, "error");
+                return false;
+            } finally {
+                setBusy(false);
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // Sesión
+        // ---------------------------------------------------------------------
+
+        function getToken() { return sessionStorage.getItem(TOKEN_KEY) || ""; }
+
+        function showApp() {
+            $("login-view").hidden = true;
+            $("app-view").hidden = false;
+        }
+
+        function logout(message = "") {
+            sessionStorage.removeItem(TOKEN_KEY);
+            closeModal();
+            $("app-view").hidden = true;
+            $("login-view").hidden = false;
+            $("login-password").value = "";
+            $("login-error").textContent = message;
+            hideStatus();
+        }
+
+        $("login-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const password = $("login-password").value;
+            if (!isConfigured()) {
+                $("login-error").textContent = "Falta pegar la URL de la aplicación web en APPS_SCRIPT_URL (admin.html).";
+                return;
+            }
+            $("login-button").disabled = true;
+            $("login-button").textContent = "Verificando…";
+            $("login-error").textContent = "";
+            try {
+                await api("login", {}, password);
+                sessionStorage.setItem(TOKEN_KEY, password);
+                showApp();
+                loadData();
+            } catch (error) {
+                $("login-error").textContent = error.message;
+            } finally {
+                $("login-button").disabled = false;
+                $("login-button").textContent = "Ingresar";
+            }
+        });
+
+        $("logout-button").addEventListener("click", () => logout());
+
+        // ---------------------------------------------------------------------
+        // Pestañas
+        // ---------------------------------------------------------------------
+
+        document.querySelectorAll(".tab").forEach((tab) => {
+            tab.addEventListener("click", () => {
+                document.querySelectorAll(".tab").forEach((t) =>
+                    t.setAttribute("aria-selected", String(t === tab)));
+                $("tab-products").hidden = tab.dataset.tab !== "products";
+                $("tab-categories").hidden = tab.dataset.tab !== "categories";
+            });
+        });
+
+        // ---------------------------------------------------------------------
+        // Render: productos
+        // ---------------------------------------------------------------------
+
+        function renderAll() {
+            renderCategoryFilter();
+            renderProducts();
+            renderCategories();
+        }
+
+        function allCategoryNames() {
+            return [...new Set([...state.categories.map((c) => c.name), ...state.extraCategories])]
+                .sort((a, b) => a.localeCompare(b, "es"));
+        }
+
+        function renderCategoryFilter() {
+            const select = $("filter-category");
+            const current = select.value || "todas";
+            select.innerHTML = `<option value="todas">Todas las categorías</option>` +
+                state.categories.map((c) =>
+                    `<option value="${esc(c.name)}">${esc(c.name)} (${c.count})</option>`).join("");
+            select.value = state.categories.some((c) => c.name === current) ? current : "todas";
+        }
+
+        function renderProducts() {
+            const query = normalize($("search").value);
+            const category = $("filter-category").value;
+            const filtered = state.products.filter((p) =>
+                (category === "todas" || p.category === category) &&
+                (!query || normalize(`${p.name} ${p.category} ${p.id}`).includes(query)));
+
+            $("counter").textContent = `${filtered.length} de ${state.products.length} productos`;
+
+            if (!filtered.length) {
+                $("product-list").innerHTML = `<div class="empty">No hay productos que coincidan.</div>`;
+                return;
+            }
+
+            $("product-list").innerHTML = filtered.map((p) => {
+                const promo = p.promoPrice !== "" && p.promoQty !== ""
+                    ? `<span class="promo">Promo: ${p.promoQty} x ${money(p.promoPrice)}</span>` : "";
+                const actions = p.id
+                    ? `<button class="btn btn-small" type="button" data-action="edit" data-id="${esc(p.id)}">Editar</button>
+                       <button class="btn btn-small btn-red" type="button" data-action="delete" data-id="${esc(p.id)}">Eliminar</button>`
+                    : `<span class="hint">Sin id: asignale uno en la planilla para poder editarlo.</span>`;
+                return `
+                    <article class="product">
+                        <img src="${esc(imagePath(p.img))}" alt="" loading="lazy"
+                             onerror="this.onerror=null;this.src='${FALLBACK_IMAGE}'">
+                        <div>
+                            <p class="product-name">${esc(p.name)}</p>
+                            <div class="product-meta">
+                                ${priceHTML(p.price)}
+                                <span class="chip">${esc(p.category || "sin categoría")}</span>
+                                ${promo}
+                            </div>
+                        </div>
+                        <div class="product-actions">${actions}</div>
+                    </article>`;
+            }).join("");
+        }
+
+        function priceHTML(price) {
+            if (price === SIN_STOCK) return `<span class="price-out">Sin stock</span>`;
+            if (price === "") return `<span class="price-missing">Sin precio</span>`;
+            if (typeof price === "number") return `<span class="price">${money(price)}</span>`;
+            return `<span class="price-weird" title="Precio con formato raro en la planilla">⚠ ${esc(price)}</span>`;
+        }
+
+        $("search").addEventListener("input", renderProducts);
+        $("filter-category").addEventListener("change", renderProducts);
+
+        $("product-list").addEventListener("click", (event) => {
+            const button = event.target.closest("button[data-action]");
+            if (!button || state.busy) return;
+            const product = state.products.find((p) => p.id === button.dataset.id);
+            if (!product) return;
+            if (button.dataset.action === "edit") openModal(product);
+            if (button.dataset.action === "delete") deleteProduct(product);
+        });
+
+        async function deleteProduct(product) {
+            if (!confirm(`¿Eliminar "${product.name}"?\n\nSe borra la fila de la planilla y no se puede deshacer.`)) return;
+            await runWrite("deleteProduct", { id: product.id }, "Producto eliminado");
+        }
+
+        // ---------------------------------------------------------------------
+        // Modal: crear / editar producto
+        // ---------------------------------------------------------------------
+
+        $("new-product").addEventListener("click", () => openModal(null));
+
+        function openModal(product) {
+            state.editingId = product ? product.id : null;
+            $("modal-title").textContent = product ? "Editar producto" : "Nuevo producto";
+
+            // Categorías existentes + opción de crear una nueva.
+            const select = $("f-category");
+            select.innerHTML = `<option value="">Elegí una categoría…</option>` +
+                allCategoryNames().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
+                `<option value="${NEW_CATEGORY_OPTION}">+ Nueva categoría…</option>`;
+            const currentCategory = product ? product.category : ($("filter-category").value !== "todas" ? $("filter-category").value : "");
+            select.value = currentCategory;
+            $("f-category-new").hidden = true;
+            $("f-category-new").value = "";
+
+            $("f-name").value = product ? product.name : "";
+            setOutOfStock(product ? product.price === SIN_STOCK : false);
+            if (product && product.price !== SIN_STOCK) $("f-price").value = product.price;
+            $("f-promo-price").value = product ? product.promoPrice : "";
+            $("f-promo-qty").value = product ? product.promoQty : "";
+            $("f-img").value = product ? product.img : "";
+            updateImagePreview();
+
+            $("product-modal").hidden = false;
+            document.body.style.overflow = "hidden";
+            if (!product) $("f-name").focus();
+        }
+
+        function closeModal() {
+            $("product-modal").hidden = true;
+            document.body.style.overflow = "";
+            state.editingId = null;
+        }
+
+        document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeModal));
+        $("product-modal").addEventListener("click", (event) => {
+            if (event.target === $("product-modal")) closeModal();
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !$("product-modal").hidden) closeModal();
+        });
+
+        $("f-category").addEventListener("change", () => {
+            const isNew = $("f-category").value === NEW_CATEGORY_OPTION;
+            $("f-category-new").hidden = !isNew;
+            if (isNew) $("f-category-new").focus();
+        });
+
+        // Botón rápido "Marcar sin stock" / "Poner precio".
+        function setOutOfStock(out) {
+            const input = $("f-price");
+            input.readOnly = out;
+            input.value = out ? "Sin stock" : "";
+            input.dataset.outOfStock = out ? "1" : "";
+            $("toggle-stock").textContent = out ? "Poner precio" : "Marcar sin stock";
+        }
+        $("toggle-stock").addEventListener("click", () => {
+            const wasOut = $("f-price").dataset.outOfStock === "1";
+            setOutOfStock(!wasOut);
+            if (wasOut) $("f-price").focus();
+        });
+
+        $("f-img").addEventListener("input", updateImagePreview);
+        function updateImagePreview() {
+            const preview = $("f-img-preview");
+            preview.onerror = () => { preview.onerror = null; preview.src = FALLBACK_IMAGE; };
+            preview.src = imagePath($("f-img").value.trim());
+        }
+
+        $("product-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (state.busy) return;
+
+            const name = $("f-name").value.trim();
+            let category = $("f-category").value;
+            if (category === NEW_CATEGORY_OPTION) category = normalizeCategory($("f-category-new").value);
+            const price = $("f-price").dataset.outOfStock === "1" ? SIN_STOCK : $("f-price").value.trim();
+            const promoPrice = $("f-promo-price").value.trim();
+            const promoQty = $("f-promo-qty").value.trim();
+
+            // Validaciones rápidas (el servidor vuelve a validar todo).
+            if (!name) return showStatus("Completá el nombre del producto.", "error");
+            if (!category) return showStatus("Elegí o escribí una categoría.", "error");
+            if (price && price !== SIN_STOCK && !/^\$?\s*[\d.,\s]+(\.-)?$/.test(price))
+                return showStatus("El precio tiene que ser un número (ej: 12500).", "error");
+            if ((promoPrice === "") !== (promoQty === ""))
+                return showStatus("Para la promo completá precio promo y cantidad (o dejá los dos vacíos).", "error");
+            if (promoQty && !(Number(promoQty) >= 1))
+                return showStatus("La cantidad de la promo debe ser 1 o más.", "error");
+
+            const product = { name, category, price, promoPrice, promoQty, img: $("f-img").value.trim() };
+            const isEdit = state.editingId !== null;
+            if (isEdit) product.id = state.editingId;
+
+            $("save-product").disabled = true;
+            const ok = await runWrite(isEdit ? "updateProduct" : "addProduct", { product },
+                isEdit ? "Cambios guardados" : "Producto agregado");
+            $("save-product").disabled = false;
+            if (ok) closeModal();
+        });
+
+        // ---------------------------------------------------------------------
+        // Render: categorías
+        // ---------------------------------------------------------------------
+
+        function renderCategories() {
+            const rows = [
+                ...state.categories,
+                ...state.extraCategories.map((name) => ({ name, count: 0, local: true }))
+            ].sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+            if (!rows.length) {
+                $("category-list").innerHTML = `<div class="empty">Todavía no hay categorías.</div>`;
+                return;
+            }
+
+            $("category-list").innerHTML = rows.map((c) => `
+                <div class="category">
+                    <div>
+                        <strong>${esc(c.name)}</strong>
+                        <span>${c.local ? "Nueva · sin productos todavía" : `${c.count} producto${c.count === 1 ? "" : "s"}`}</span>
+                    </div>
+                    <div class="category-actions">
+                        <button class="btn btn-small" type="button" data-cat-action="rename" data-name="${esc(c.name)}" data-local="${c.local ? 1 : ""}">Renombrar</button>
+                        ${c.local ? `<button class="btn btn-small btn-red" type="button" data-cat-action="remove" data-name="${esc(c.name)}">Quitar</button>` : ""}
+                    </div>
+                </div>`).join("");
+        }
+
+        $("category-list").addEventListener("click", async (event) => {
+            const button = event.target.closest("button[data-cat-action]");
+            if (!button || state.busy) return;
+            const name = button.dataset.name;
+            const isLocal = button.dataset.local === "1";
+
+            if (button.dataset.catAction === "remove") {
+                state.extraCategories = state.extraCategories.filter((c) => c !== name);
+                saveExtraCategories();
+                renderAll();
+                return;
+            }
+
+            const answer = prompt(`Nuevo nombre para la categoría "${name}":`, name);
+            if (answer === null) return;
+            const newName = normalizeCategory(answer);
+            if (!newName || newName === name) return;
+
+            if (isLocal) {
+                state.extraCategories = state.extraCategories.map((c) => (c === name ? newName : c));
+                saveExtraCategories();
+                renderAll();
+                return;
+            }
+
+            const target = state.categories.find((c) => c.name === newName);
+            const count = state.categories.find((c) => c.name === name)?.count || 0;
+            const message = target
+                ? `"${newName}" ya existe. Los ${count} productos de "${name}" se van a unir a esa categoría. ¿Continuar?`
+                : `Se van a actualizar ${count} productos de "${name}" a "${newName}" en la planilla. ¿Continuar?`;
+            if (!confirm(message)) return;
+
+            await runWrite("renameCategory", { oldName: name, newName }, "Categoría renombrada");
+        });
+
+        $("add-category-form").addEventListener("submit", (event) => {
+            event.preventDefault();
+            const name = normalizeCategory($("new-category-name").value);
+            if (!name) return;
+            if (allCategoryNames().includes(name)) {
+                showStatus(`La categoría "${name}" ya existe.`, "error");
+                return;
+            }
+            state.extraCategories.push(name);
+            saveExtraCategories();
+            $("new-category-name").value = "";
+            renderAll();
+            showStatus(`Categoría "${name}" agregada. Ya aparece al crear o editar productos.`, "success");
+        });
+
+        function loadExtraCategories() {
+            try { return JSON.parse(localStorage.getItem(EXTRA_CATEGORIES_KEY)) || []; }
+            catch { return []; }
+        }
+        function saveExtraCategories() {
+            localStorage.setItem(EXTRA_CATEGORIES_KEY, JSON.stringify(state.extraCategories));
+        }
+
+        // ---------------------------------------------------------------------
+        // Mensajes de estado
+        // ---------------------------------------------------------------------
+
+        let statusTimer = null;
+        function showStatus(text, type = "info") {
+            clearTimeout(statusTimer);
+            $("status-text").textContent = text;
+            $("status").className = `status ${type}`;
+            $("status").hidden = false;
+            if (type === "success") statusTimer = setTimeout(hideStatus, 3500);
+        }
+        function hideStatus() { $("status").hidden = true; }
+        $("status-close").addEventListener("click", hideStatus);
+
+        function setBusy(busy) {
+            state.busy = busy;
+            document.querySelectorAll("#app-view button, #product-form button").forEach((b) => {
+                if (!b.dataset.close) b.disabled = busy;
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // Utilidades
+        // ---------------------------------------------------------------------
+
+        function esc(value) {
+            return String(value ?? "").replace(/[&<>"']/g, (c) =>
+                ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        }
+
+        function normalize(value) {
+            return String(value ?? "").toLowerCase().normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+        }
+
+        /** Igual que en Code.gs: minúsculas, sin tildes, sin espacios dobles, vino → vinos. */
+        function normalizeCategory(value) {
+            const aliases = { vino: "vinos", combo: "combos" };
+            const cat = normalize(value);
+            return aliases[cat] || cat;
+        }
+
+        function money(value) {
+            return `$${Number(value).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
+        }
+
+        function imagePath(image) {
+            if (!image) return FALLBACK_IMAGE;
+            if (/^https?:\/\//i.test(image)) return image;
+            return `${IMAGE_FOLDER}${image}`;
+        }
+
+        // ---------------------------------------------------------------------
+        // Inicio
+        // ---------------------------------------------------------------------
+
+        if (!isConfigured()) {
+            $("login-error").textContent = "Falta pegar la URL de la aplicación web en APPS_SCRIPT_URL (admin.html).";
+        } else if (getToken()) {
+            showApp();
+            loadData();
+        }
+    </script>
+</body>
+</html>
