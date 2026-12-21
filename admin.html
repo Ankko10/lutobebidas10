@@ -392,28 +392,54 @@
             return /^https:\/\/script\.google\.com\/.+\/exec$/.test(APPS_SCRIPT_URL.trim());
         }
 
-        async function readJson(response) {
-            if (!response.ok) throw new Error(`Error de conexión (${response.status}).`);
+        // Mensaje para cuando Google no deja leer la respuesta desde GitHub Pages.
+        // Casi siempre es porque la implementación pide iniciar sesión en Google
+        // (acceso "Cualquier usuario con una cuenta de Google" o "Solo yo"):
+        // Google redirige a su pantalla de login, que no permite CORS, y el
+        // navegador solo informa "Failed to fetch".
+        const ACCESS_HINT =
+            "Google bloqueó la respuesta. Revisá en Apps Script → Implementar → Gestionar implementaciones → ✏️: " +
+            "\"Ejecutar como: Yo\" y \"Quién tiene acceso: Cualquier usuario\" (NO \"con una cuenta de Google\"), " +
+            "luego Versión: \"Nueva versión\" → Implementar.";
+
+        /**
+         * fetch con redirect "follow" (Apps Script siempre responde con una
+         * redirección a script.googleusercontent.com) y errores detallados.
+         */
+        async function request(url, options = {}) {
+            let response;
             try {
-                return await response.json();
-            } catch {
-                throw new Error("La URL no devolvió datos válidos. Revisá que la aplicación web tenga acceso \"Cualquier usuario\".");
+                response = await fetch(url, { ...options, redirect: "follow" });
+            } catch (error) {
+                console.error("[admin] fetch falló:", url, error);
+                if (!navigator.onLine) throw new Error("Sin conexión a internet.");
+                throw new Error(`${ACCESS_HINT} (Detalle: ${error.message})`);
+            }
+
+            const text = await response.text();
+            if (!response.ok) {
+                console.error(`[admin] HTTP ${response.status}:`, text.slice(0, 500));
+                const hint = [401, 403].includes(response.status) ? ` ${ACCESS_HINT}` : "";
+                throw new Error(`Google respondió HTTP ${response.status}.${hint}`);
+            }
+            try {
+                return JSON.parse(text);
+            } catch (error) {
+                console.error("[admin] Respuesta no es JSON:", response.url, text.slice(0, 500));
+                const isLoginPage = /accounts\.google\.com|ServiceLogin|<html/i.test(text);
+                throw new Error(isLoginPage
+                    ? ACCESS_HINT
+                    : `Respuesta inválida de Google: ${text.slice(0, 120) || "(vacía)"}`);
             }
         }
 
-        /** POST con text/plain para evitar el bloqueo de CORS de Apps Script. */
+        /** POST con text/plain (sin preflight CORS). Code.gs lee action y token del JSON. */
         async function api(action, payload = {}, token = getToken()) {
-            let response;
-            try {
-                response = await fetch(APPS_SCRIPT_URL, {
-                    method: "POST",
-                    headers: { "Content-Type": "text/plain;charset=utf-8" },
-                    body: JSON.stringify({ ...payload, action, token })
-                });
-            } catch {
-                throw new Error("Sin conexión con Google. Revisá internet e intentá de nuevo.");
-            }
-            const data = await readJson(response);
+            const data = await request(APPS_SCRIPT_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ ...payload, action, token })
+            });
             if (!data.ok) {
                 if (data.error === "Contraseña incorrecta" && action !== "login") {
                     logout("Tu sesión ya no es válida. Ingresá de nuevo.");
@@ -426,13 +452,8 @@
         async function loadData() {
             showStatus("Cargando productos…");
             try {
-                let response;
-                try {
-                    response = await fetch(`${APPS_SCRIPT_URL}?action=list&t=${Date.now()}`);
-                } catch {
-                    throw new Error("Sin conexión con Google. Revisá internet e intentá de nuevo.");
-                }
-                const data = await readJson(response);
+                // GET sin headers personalizados (petición "simple", sin preflight).
+                const data = await request(`${APPS_SCRIPT_URL}?action=list&t=${Date.now()}`);
                 if (!data.ok) throw new Error(data.error);
                 state.products = data.products;
                 state.categories = data.categories;
