@@ -473,7 +473,8 @@ footer a {
     color: var(--muted);
     font-size: 0.72rem;
 }
-#address-field[hidden] { display: none; }
+#address-field[hidden],
+#cash-field[hidden] { display: none; }
 .checkout-fields input,
 .checkout-fields select {
     width: 100%;
