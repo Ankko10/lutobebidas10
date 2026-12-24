@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=7">
+    <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
     <header class="site-header">
@@ -125,6 +125,7 @@
                 <strong id="cart-total">$0</strong>
             </div>
             <div id="cart-savings" class="cart-savings" hidden></div>
+            <p id="stock-warning" class="stock-warning" role="alert" hidden>Hay productos sin stock en tu pedido. Eliminalos para poder enviarlo.</p>
             <div class="checkout-actions">
                 <button id="copy-order-button" class="secondary-button" type="button">Copiar pedido</button>
                 <button id="whatsapp-button" class="whatsapp-button" type="button">Enviar por WhatsApp</button>
@@ -143,6 +144,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="script.js?v=4"></script>
+    <script src="script.js?v=5"></script>
 </body>
 </html>

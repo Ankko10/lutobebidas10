@@ -2,12 +2,13 @@
 
 // Configuración conservada.
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTN74fW388f062boSGyc5Ivglg7ydSR3QQlQUxSBYYKCjDiU9-bS_uq4lcUR15T1HcOpoENiltIhPjg/pub?gid=0&single=true&output=csv";
-const WHATSAPP_NUMBER = "5493424368831";
+const WHATSAPP_NUMBER = "5493425996090";
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
 const CATALOG_CACHE = "luto-catalog-cache";
 const CART_STORAGE = "luto-cart";
 const CHECKOUT_STORAGE = "luto-checkout";
+const STOCK_REFRESH_MS = 2 * 60 * 1000;
 
 const COMBO_IDS = new Set([
     "910","912","913","914","915","916","917","920","921",
@@ -16,7 +17,7 @@ const COMBO_IDS = new Set([
     "1020","1021","1022","1023","1024","1025","1026"
 ]);
 
-const state = { products: [], cart: [], category: "todos", sort: "todos", query: "" };
+const state = { products: [], cart: [], category: "todos", sort: "todos", query: "", loadedAt: 0 };
 const elements = {};
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -35,7 +36,7 @@ function cacheElements() {
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
         "delivery-select","pickup-address","address-field","address-input",
         "payment-select","cash-field","cash-input","order-note","ice-suggestion",
-        "cart-savings","photo-modal","photo-large","photo-title"
+        "cart-savings","stock-warning","photo-modal","photo-large","photo-title"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
 
@@ -92,7 +93,7 @@ function bindEvents() {
 async function loadProducts() {
     const cached = readCatalogCache();
     if (cached && !state.products.length) {
-        state.products = cached.products;
+        state.products = applyComboStock(cached.products);
         renderCategoryOptions();
         renderCatalog();
     }
@@ -109,10 +110,13 @@ async function loadProducts() {
         const rows = parseCSV(await response.text());
         const products = rows.map(normalizeProduct).filter((product) => product && product.name);
         if (!products.length) throw new Error("Hoja vacía");
-        state.products = products;
+        state.products = applyComboStock(products);
+        state.loadedAt = Date.now();
         writeCatalogCache(products);
         renderCategoryOptions();
         renderCatalog();
+        updateCartUI();
+        if (elements.cartModal.classList.contains("open")) renderCart();
     } catch (error) {
         console.error("No se pudieron cargar los productos:", error);
         if (!state.products.length) {
@@ -214,6 +218,99 @@ function detectStock(value) {
     const normalized = cleanText(value).toLowerCase().normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "");
     return ["sinstock","sintock","sinstoc","sintoc"].includes(normalized);
+}
+
+// ---------------------------------------------------------------------------
+// Stock de los combos: se leen los productos del nombre del combo
+// ("Fernet 1L + 2 Coca 2.5L") y, si alguno figura sin stock en la planilla,
+// el combo también queda sin stock. Lo que no se reconoce no bloquea.
+// ---------------------------------------------------------------------------
+
+const NAME_ALIASES = [
+    [/^\s*combos?\s+navidenos?\s+\d+\s+/, ""],
+    [/\bpaso de los toros\b/g, "pdlt"],
+    [/\bcoca[\s-]*cola\b/g, "coca"],
+    [/\bred\s*bull?\b/g, "redbull"],
+    [/\bjagg?er(?:meister)?\b/g, "jagermeister"],
+    [/\bspite\b/g, "sprite"],
+    [/\bsaborizad[oa]s?\b/g, "sab"],
+    [/\btonicas\b/g, "tonica"],
+    [/\bherederos\b/g, "heredero"],
+    [/\bpaq(?:uete)?s?\b/g, "bolsa"],
+    [/\bgordons (?=pink|mango)/g, "gordons sab "]
+];
+const IGNORED_WORDS = new Set([
+    "promo", "combo", "bandeja", "pack", "de", "x", "gin", "vodka", "botella"
+]);
+// Variantes que sólo valen si el combo las nombra.
+const EXPLICIT_VARIANTS = ["zero", "retornable"];
+
+function describeProduct(value) {
+    let text = normalizeSearch(value).replace(/['’`´]/g, "").replace(/(\d),(\d)/g, "$1.$2");
+    NAME_ALIASES.forEach(([pattern, replacement]) => text = text.replace(pattern, replacement));
+    let size = null;
+    text = text.replace(/(\d+(?:\.\d+)?)\s*(ml|cc|litros?|lts?|l|kg|grs?|g)?\b/g, (_, digits, unit) => {
+        const number = Number(digits);
+        if (/^(?:kg|g)/.test(unit || "")) size = `${unit === "kg" ? number * 1000 : number}g`;
+        // Sin unidad: "2.25" son litros, "750" son ml y "2" es una cantidad.
+        else if (unit || number >= 100 || digits.includes("."))
+            size = `${number < 10 ? number * 1000 : number}ml`;
+        return " ";
+    });
+    const words = text.split(/[^a-z]+/).filter((word) => word && !IGNORED_WORDS.has(word));
+    // "2 pomelo" a secas es la gaseosa, no otra bebida sabor pomelo.
+    if (words.length === 1 && words[0] === "pomelo") words.push("pdlt");
+    return { words, size };
+}
+
+function applyComboStock(products) {
+    const singles = products.filter((product) => !product.name.includes("+"))
+        .map((product) => ({ product, ...describeProduct(product.name) }));
+    products.forEach((product) => {
+        product.missing = [];
+        if (!product.name.includes("+")) return;
+        product.name.split("+").forEach((part) => {
+            const wanted = describeProduct(part);
+            if (!wanted.words.length) return;
+            let matches = singles.filter(({ words, size }) =>
+                wanted.words.every((word) => words.includes(word)) &&
+                (!wanted.size || !size || wanted.size === size) &&
+                EXPLICIT_VARIANTS.every((word) => !words.includes(word) || wanted.words.includes(word))
+            );
+            const sameSize = matches.filter(({ size }) => size && size === wanted.size);
+            if (sameSize.length) matches = sameSize;
+            // Si hay varias opciones (ej. dos tónicas), alcanza con que quede una.
+            if (matches.length && matches.every((match) => match.product.outOfStock))
+                product.missing.push(matches[0].product.name);
+        });
+        if (product.missing.length) product.outOfStock = true;
+    });
+    return products;
+}
+
+function stockLabel(product) {
+    return product.missing && product.missing.length
+        ? `Sin stock de ${product.missing.join(" y ")}` : "Sin stock";
+}
+
+// Producto actual de la planilla para un ítem del carrito. Compara también el
+// nombre porque en la planilla hay ids repetidos.
+function findCurrentProduct(item) {
+    const sameId = state.products.filter((product) => product.id === item.id);
+    return sameId.find((product) => product.name === item.name) ||
+        (sameId.length === 1 ? sameId[0] : undefined);
+}
+
+function getUnavailableItems() {
+    return state.cart.filter((item) => findCurrentProduct(item)?.outOfStock);
+}
+
+function blockUnavailableOrder() {
+    const unavailable = getUnavailableItems();
+    if (!unavailable.length) return false;
+    renderCart();
+    showToast("Quitá del pedido lo que está sin stock");
+    return true;
 }
 
 function normalizeCategory(category) {
@@ -363,7 +460,7 @@ function createProductRow(product) {
     const meta = document.createElement("div");
     meta.className = "product-meta";
     meta.innerHTML = `<span>#${escapeHTML(product.id)}</span>`;
-    if (product.outOfStock) meta.innerHTML += '<span>Sin stock</span>';
+    if (product.outOfStock) meta.innerHTML += `<span>${escapeHTML(stockLabel(product))}</span>`;
     else if (Number.isFinite(product.promoPrice) && Number.isFinite(product.promoQty)) {
         meta.innerHTML += `<span class="promo-tag">Promo x${product.promoQty}: ${formatCurrency(product.promoPrice)}</span>`;
     } else meta.innerHTML += `<span>${escapeHTML(categoryLabel(product.category))}</span>`;
@@ -419,7 +516,7 @@ function canAdd(product) {
 
 function changeQuantity(id, change) {
     const product = state.products.find((item) => item.id === id);
-    if (!product || product.outOfStock || !canAdd(product)) return;
+    if (!product || (change > 0 && (product.outOfStock || !canAdd(product)))) return;
     const existing = state.cart.find((item) => item.id === id);
     if (existing) {
         existing.quantity += change;
@@ -473,7 +570,9 @@ function updateCartUI() {
     elements.orderSummary.classList.toggle("visible", count > 0);
     elements.orderSummary.setAttribute("aria-hidden", count ? "false" : "true");
     document.body.classList.toggle("cart-visible", count > 0);
-    elements.whatsappButton.disabled = !state.cart.length;
+    const blocked = !state.cart.length || getUnavailableItems().length > 0;
+    elements.whatsappButton.disabled = blocked;
+    elements.copyOrderButton.disabled = blocked;
     renderIceSuggestion();
 }
 
@@ -481,6 +580,8 @@ function openCart() {
     renderCart();
     elements.cartModal.classList.add("open");
     elements.cartModal.setAttribute("aria-hidden", "false");
+    // Si la página quedó abierta un rato, vuelve a leer el stock.
+    if (Date.now() - state.loadedAt > STOCK_REFRESH_MS && !elements.reloadButton.disabled) loadProducts();
 }
 
 function closeCart() {
@@ -490,6 +591,7 @@ function closeCart() {
 
 function renderCart() {
     elements.cartItems.innerHTML = "";
+    elements.stockWarning.hidden = !getUnavailableItems().length;
     if (!state.cart.length) {
         elements.cartItems.innerHTML = '<p class="empty-state">Tu carrito está vacío.</p>';
         elements.cartTotal.textContent = formatCurrency(0);
@@ -509,8 +611,14 @@ function renderCart() {
         const total = calculateItemTotal(item);
         price.textContent = total === null ? "Consultar precio" : formatCurrency(total);
         info.append(name, price);
-
-        if (Number.isFinite(item.promoPrice) && Number.isFinite(item.promoQty)) {
+        const current = findCurrentProduct(item);
+        const unavailable = Boolean(current && current.outOfStock);
+        if (unavailable) {
+            const notice = document.createElement("span");
+            notice.className = "stock-notice";
+            notice.textContent = stockLabel(current);
+            info.appendChild(notice);
+        } else if (Number.isFinite(item.promoPrice) && Number.isFinite(item.promoQty)) {
             const remainder = item.quantity % item.promoQty;
             if (remainder > 0 && item.quantity < item.promoQty) {
                 const hint = document.createElement("span");
@@ -532,6 +640,7 @@ function renderCart() {
         controls.innerHTML = '<button type="button">−</button><span></span><button type="button" class="plus">+</button>';
         const [minus, quantity, plus] = controls.children;
         quantity.textContent = item.quantity;
+        plus.disabled = unavailable;
         minus.addEventListener("click", () => changeQuantity(item.id, -step));
         plus.addEventListener("click", () => changeQuantity(item.id, step));
         const remove = document.createElement("button");
@@ -632,14 +741,14 @@ function buildOrderMessage() {
 }
 
 function sendWhatsAppOrder() {
-    if (!state.cart.length) return;
+    if (!state.cart.length || blockUnavailableOrder()) return;
     saveCheckoutFields();
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildOrderMessage())}`,
         "_blank", "noopener");
 }
 
 async function copyOrder() {
-    if (!state.cart.length) return;
+    if (!state.cart.length || blockUnavailableOrder()) return;
     try {
         await navigator.clipboard.writeText(buildOrderMessage());
         showToast("Pedido copiado");

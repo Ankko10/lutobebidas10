@@ -340,6 +340,15 @@ body.cart-visible .catalog-section { padding-bottom: 150px; }
     color: #72df94;
     font-size: 0.68rem;
 }
+.stock-notice,
+.stock-warning {
+    display: block;
+    color: #ff9aa3;
+    font-size: 0.72rem;
+}
+.stock-notice { margin-top: 4px; }
+.stock-warning { margin: 0 0 10px; font-size: 0.8rem; font-weight: 700; }
+.stock-warning[hidden] { display: none; }
 .pack-label {
     display: inline-block;
     margin-left: 5px;
@@ -526,6 +535,7 @@ footer a {
     font-weight: 700;
 }
 .whatsapp-button:disabled { background: #3b3b3b; cursor: not-allowed; }
+.secondary-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .checkout-actions {
     display: grid;
     grid-template-columns: 1fr 1.35fr;
