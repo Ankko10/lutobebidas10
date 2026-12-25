@@ -3,6 +3,7 @@
 const $ = (i) => document.getElementById(i), M = Calles, COL = ["#c8232f", "#1f5fbf", "#9a4a00"], MAX = 5, CERCA = 80; // metros para dar por llegado al cadete
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";"), $$ = (n) => "$" + Math.round(n).toLocaleString("es-AR");
 const hora = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1, INSTALADA = navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
 const corta = (s) => s.replace(/^Avenida /, "Av. ").replace(/^Bulevar /, "Bv. ");
 let S = null, mapa, mf, listo = null, tab = "pedidos", barra = "", ultimo = "", pt = null, ed = 0, sel = -1, firmaPins = "", dibujo = "", timer, desfase = 0, turno = 0, reloj;
 let gps = { on: false, id: null, pos: null, err: "" }, lock = null, audio = null, vistos = null, hist = null;
@@ -99,7 +100,7 @@ function ritmo() {
   if (S.yo.rol === "local") return S.c.some((_, c) => activo(c)) ? 5000 : avisos ? 15000 : 9000;
   return activo(S.yo.c) ? 12000 : avisos ? 30000 : 20000;
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { mirar(); despierta(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (gps.no) ubicar(); mirar(); despierta(); } });
 
 // ---------- ingreso ----------
 function fuera() { S = base = null; faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; tab = "pedidos"; hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
@@ -133,9 +134,13 @@ async function despierta() { // la pantalla queda prendida solo si hace falta
 function encender() {
   if (gps.on) return;
   if (!navigator.geolocation) { toast("Este navegador no tiene GPS."); return; }
-  gps = { on: true, id: null, pos: null, err: "", env: 0 }; despierta();
-  gps.id = navigator.geolocation.watchPosition((p) => { const nuevo = !gps.pos; gps.err = ""; gps.pos = { ...aXY(p.coords), prec: p.coords.accuracy }; if (nuevo) { gps.env = 0; mirar(); } if (!gps.vio || Math.hypot(gps.pos.x - gps.vio.x, gps.pos.y - gps.vio.y) > 12) { gps.vio = gps.pos; pintar(); llegada(); } },
-    (e) => { gps.err = e.code === 1 ? "No diste permiso de ubicación. Activalo en los ajustes del navegador." : "Buscando señal de GPS…"; pintar(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  gps = { on: true, id: null, pos: null, err: "", env: 0, pide: IOS && !lee("luto:gps") }; despierta();
+  if (gps.pide) pintar(); else ubicar();
+}
+function ubicar() { // en iPhone la primera vez sale de un toque, para que aparezca el permiso
+  if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps.pide = gps.no = false; gps.err = "";
+  gps.id = navigator.geolocation.watchPosition((p) => { const nuevo = !gps.pos; if (nuevo && IOS) guarda("luto:gps", 1); gps.no = false; gps.err = ""; gps.pos = { ...aXY(p.coords), prec: p.coords.accuracy }; if (nuevo) { gps.env = 0; mirar(); } if (!gps.vio || Math.hypot(gps.pos.x - gps.vio.x, gps.pos.y - gps.vio.y) > 12) { gps.vio = gps.pos; pintar(); llegada(); } },
+    (e) => { gps.no = e.code === 1; gps.err = gps.no ? "" : "Buscando señal de GPS…"; pintar(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 function apagar() { if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps = { on: false, id: null, pos: null, err: "" }; if (lock) lock.release().catch(() => {}); lock = null; }
 let auto = 0;
@@ -174,7 +179,7 @@ async function borrarAvisos() {
   try { const s = reg && await reg.pushManager?.getSubscription(); if (s) { await api("avisos", { sub: s.toJSON(), quitar: true }); await s.unsubscribe(); } } catch { /* igual sale */ }
   avisos = false;
 }
-const invita = () => puede() && Notification.permission === "default" ? `<div class="inv">${I("cam")}<span>${S.yo.rol === "local" ? "Enterate de los problemas" : "Enterate de cada pedido"} aunque tengas el celular bloqueado.</span>${B("avisos", 0, "Activar", "p")}</div>` : "";
+const invita = () => IOS && !INSTALADA ? `<div class="inv">${I("mas")}<span>Instalala para abrirla como app y recibir avisos.</span>${B("instalar", 0, "Cómo", "p")}</div>` : puede() && Notification.permission === "default" ? `<div class="inv">${I("cam")}<span>${S.yo.rol === "local" ? "Enterate de los problemas" : "Enterate de cada pedido"} aunque tengas el celular bloqueado.</span>${B("avisos", 0, "Activar", "p")}</div>` : "";
 
 // ---------- pedidos ----------
 const by = (i) => S.o.find((o) => o.id === +i), vivo = (o) => ["pend", "camino", "llego"].includes(o.st);
@@ -243,7 +248,7 @@ const L_ = {
 };
 const irA = (o) => `https://www.google.com/maps/dir/?api=1&destination=${(M.lat - o.y / M.ky).toFixed(6)},${(M.lon + o.x / M.kx).toFixed(6)}`;
 const boton = (o, n) => o.st !== "pend" ? B("ok", o.id, o.cob === 1 ? "Entregado, cobré " + $$(o.total) : "Entregado", "g xl") : B("ir", o.id, n > 1 ? `Salgo con los ${n} pedidos` : "Salgo", "p xl");
-const gpsMal = () => gps.err ? `<p class="msg">${esc(gps.err)}</p>` : "";
+const gpsMal = () => gps.pide ? `<div class="inv">${I("mapa")}<span>Activá la ubicación y, cuando pregunte, tocá Permitir.</span>${B("gps", 0, "Activar", "p")}</div>` : gps.no ? `<div class="al"><p><b>La ubicación está bloqueada</b><br>El local no puede ver por dónde vas.</p><div class="row">${B("gps", 0, "Probar de nuevo")}${B("gpsayuda", 0, "Cómo activarla")}</div></div>` : gps.err ? `<p class="msg">${esc(gps.err)}</p>` : "";
 const C_ = {
   pedidos() {
     const c = S.yo.c, l = cola(c), o = l[0], plata = efectivo(c);
@@ -319,7 +324,7 @@ async function tocar(b) {
   if (!S || ocupado) return;
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
-  if (a === "avisos") return anotar(true); if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
+  if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
   if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
@@ -347,6 +352,10 @@ function motivo(o, no) {
   $("d2t").textContent = no ? "¿Por qué se cancela?" : "¿Qué pasó?"; $("d2b").innerHTML = `<div class="asi">${L.map((t) => `<button type="button" data-m="${t}">${t}</button>`).join("")}</div><label>Otra cosa<textarea id="mx" rows="2" maxlength="300"></textarea></label><button type="button" class="p" data-m="" style="width:100%;margin-bottom:8px">Enviar</button>`;
   $("d2b").onclick = async (e) => { const b = e.target.closest("[data-m]"); if (!b) return; const t = b.dataset.m || $("mx").value.trim(); if (!t) return $("mx").focus(); if (await hacer(no ? "no" : "obs", { id: o.id, t, sig: no ? siguiente(o.id) : undefined }, no ? "Cancelado" : "Observación anotada", no ? ["reabrir", { id: o.id }] : null)) $("d2").close(); }; $("d2").showModal();
 }
+const pasos = (t, l) => { $("d2t").textContent = t; $("d2b").innerHTML = `<ol class="pasos">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`; $("d2b").onclick = null; $("d2").showModal(); };
+const instalar = () => pasos("Instalar en iPhone", ["Abrí esta página en <b>Safari</b>.", "Tocá <b>Compartir</b>, el cuadrado con la flecha hacia arriba. Si no lo ves, está dentro del menú que aparece al lado de la dirección.", "Bajá y tocá <b>Agregar a Inicio</b>.", "Dejá prendido <b>Abrir como app web</b> y tocá <b>Agregar</b>.", "Abrí <b>Envíos</b> desde el ícono nuevo y entrá con tu usuario."]);
+const ayudaGps = () => pasos("Activar la ubicación", IOS ? ["En los <b>Ajustes</b> del iPhone, entrá en <b>Privacidad y seguridad</b> y en <b>Localización</b>. Tiene que estar prendida.", "En la lista de apps, tocá <b>Sitios de Safari</b> y elegí <b>Al usar la app</b>.", "Volvé a la lista. Al final, en <b>Servicios del sistema</b>, prendé la <b>navegación web en apps</b>.", "Cerrá Envíos del todo y abrila otra vez. Si sigue bloqueada, borrá el ícono y volvé a agregarlo."] : ["Tocá el ícono que está al lado de la dirección. Si la tenés instalada, mantené apretado el ícono de Envíos y tocá <b>Información</b>.", "Entrá en <b>Permisos</b> y en <b>Ubicación</b>.", "Elegí <b>Permitir</b> y volvé a la app."]);
+$("li").hidden = !IOS || INSTALADA; $("li").addEventListener("click", instalar);
 $("d2x").addEventListener("click", () => $("d2").close());
 
 // ---------- cargar pedido ----------
