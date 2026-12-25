@@ -2,7 +2,7 @@
 
 // Configuración conservada.
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTN74fW388f062boSGyc5Ivglg7ydSR3QQlQUxSBYYKCjDiU9-bS_uq4lcUR15T1HcOpoENiltIhPjg/pub?gid=0&single=true&output=csv";
-const WHATSAPP_NUMBER = "5493425996090";
+const WHATSAPP_NUMBER = "5493424368831";
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
 const CATALOG_CACHE = "luto-catalog-cache";
