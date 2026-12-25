@@ -17,4 +17,4 @@ const headers = {
   "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
 };
-writeFileSync(join(sale, "config.json"), JSON.stringify({ version: 3, routes: [{ src: "/(.*)", headers, continue: true }, { src: "/(app|mapa|leer)\\.(css|js|json)", has: [{ type: "query", key: "v" }], headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true }, { handle: "filesystem" }] }));
+writeFileSync(join(sale, "config.json"), JSON.stringify({ version: 3, routes: [{ src: "/(.*)", headers, continue: true }, { src: "/(app|mapa|leer|letra)\\.(css|js|json|woff2)", has: [{ type: "query", key: "v" }], headers: { "Cache-Control": "public, max-age=31536000, immutable" }, continue: true }, { handle: "filesystem" }] }));

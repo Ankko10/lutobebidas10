@@ -1,5 +1,5 @@
 // Guarda la página en el celular para que abra al instante y sin señal, y muestra los avisos. Nunca guarda pedidos.
-const V = "luto?v=0", ARCHIVOS = ["/", "/app.css?v=0", "/mapa.js?v=0", "/leer.js?v=0", "/app.js?v=0", "/mapa.json?v=0", "/icono-192.png", "/manifest.json"];
+const V = "luto?v=0", ARCHIVOS = ["/", "/app.css?v=0", "/mapa.js?v=0", "/leer.js?v=0", "/app.js?v=0", "/mapa.json?v=0", "/letra.woff2?v=0", "/vaso.webp", "/icono-192.png", "/manifest.json"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

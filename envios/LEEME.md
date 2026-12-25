@@ -4,6 +4,7 @@ Página para cargar pedidos con envío, asignarlos a los cadetes y seguirlos. Es
 - `public/`: pantallas (`app.js`), mapa y recorridos (`mapa.js`, `mapa.json`), lectura de mensajes de WhatsApp (`leer.js`).
 - `api/index.js`: ingreso, permisos y pedidos. Guarda en Upstash Redis.
 - `construir.mjs`: arma la salida para Vercel.
+- `public/letra.woff2`: Montserrat 800 (licencia SIL OFL 1.1). `public/vaso.webp`: el vaso del logo, sin las letras.
 - `public/sw.js`: abre sin señal y muestra los avisos.
 
 Variables en Vercel (nunca en este repositorio): `USUARIOS`, `SECRETO`, `AVISOS` (`{"pub","priv"}`, claves P-256 en base64url para las notificaciones) y las que agrega Upstash (`KV_REST_API_URL`, `KV_REST_API_TOKEN`).

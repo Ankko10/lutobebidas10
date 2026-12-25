@@ -103,7 +103,7 @@ function ritmo() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (gps.no) ubicar(); mirar(); despierta(); } });
 
 // ---------- ingreso ----------
-function fuera() { S = base = null; faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
+function fuera() { S = base = null; insignia(0); faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
 async function dentro(j) {
   $("login").hidden = true; $("todo").hidden = false; $("lp").value = "";
   faltan = lee(cajon(j.yo)) || [];
@@ -211,7 +211,8 @@ const cobro = (o) => o.cob === 1 ? $$(o.total) : o.cob === 2 ? '<em class="ojo">
 const hace = (o) => { const m = Math.floor((Date.now() - desfase - o.t) / 6e4); return m < 1 ? "" : m < 60 ? `, hace ${m} min` : `, hace ${Math.floor(m / 60)} h ${m % 60} min`; };
 const corto = (t) => Math.max(1, Math.round(t / 60)) + " min";
 const efectivo = (c) => S.o.filter((o) => o.cad === c && o.st === "ok" && o.cob === 1 && !o.rend).reduce((s, o) => s + o.total, 0);
-const vacio = (i, t, s) => `<div class="empty">${I(i)}<b>${t}</b><span>${s}</span></div>`;
+const DIBUJO = { vaso: '<div class="vaso"></div>', moto: `<div class="escena">${I("reparto")}</div>`, ok: `<div class="tilde"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4 8-9"/></svg></div>` };
+const vacio = (i, t, s) => `<div class="empty">${DIBUJO[i]}<b>${t}</b><span>${s}</span></div>`;
 function estado(o) { // en qué anda el pedido, en pocas palabras
   const C = S.c[o.cad], q = o.cad >= 0 && S.yo.rol === "local" ? "Cadete " + (o.cad + 1) : "";
   if (o.st === "ok" || o.st === "no") return `${EST[o.st]} ${hora(o.h)}${q ? ", " + q.toLowerCase() : ""}`;
@@ -219,11 +220,11 @@ function estado(o) { // en qué anda el pedido, en pocas palabras
   const e = (o.st === "llego" ? "en el domicilio" : o.st === "camino" ? C.on && C.t && mapa ? "llega en " + corto(falta(o.cad, o)) : "en camino" : activo(o.cad) ? "va después" : "por salir" + (q ? hace(o) : ""));
   return q ? q + ": " + e : e[0].toUpperCase() + e.slice(1);
 }
-const PASO = { sin: 0, pend: 1, camino: 2, llego: 3 };
+const PASO = { sin: 0, pend: 1, camino: 2, llego: 3 }, tarda = (o) => o.st === "sin" && Date.now() - desfase - o.t > 6e5; // más de 10 minutos sin cadete
 // tarjeta de un pedido; al tocarla se abre el detalle. n: número de parada
 function ped(o, n) {
   const p = PASO[o.st];
-  return `<button type="button" class="ped" data-a="ver" data-id="${o.id}" style="--c:${o.cad >= 0 && p !== undefined ? COL[o.cad] : "var(--mut)"}"><span class="nu">${n || I(o.st === "ok" ? "ok" : o.st === "no" ? "no" : "bolsa")}</span><span class="tx"><b>${esc(dir(o))}</b><span class="li">${linea(o)}</span><span class="es">${estado(o)}</span></span><span class="pl">${cobro(o)}</span>${p ? `<span class="pr" aria-hidden="true">${[1, 2, 3].map((i) => `<i${i <= p ? ' class="on"' : ""}></i>`).join("")}</span>` : ""}</button>`;
+  return `<button type="button" class="ped" data-a="ver" data-id="${o.id}" style="--c:${o.cad >= 0 && p !== undefined ? COL[o.cad] : "var(--mut)"}"><span class="nu">${n || I(o.st === "ok" ? "ok" : o.st === "no" ? "no" : "bolsa")}</span><span class="tx"><b>${esc(dir(o))}</b><span class="li">${linea(o)}</span><span class="es${tarda(o) ? " tarde" : ""}">${estado(o)}</span></span><span class="pl">${cobro(o)}</span>${p ? `<span class="pr" aria-hidden="true" style="--a:${[0, 0, 55, 100][p]}%">${I("reparto")}</span>` : ""}</button>`;
 }
 const sinCad = () => S.o.filter((o) => o.st === "sin"), fallidos = () => S.o.filter((o) => o.st === "no" && !o.cerr);
 const L_ = {
@@ -233,7 +234,7 @@ const L_ = {
     h += fallidos().map((o) => `<div class="al"><p><b>No se entregó: ${esc(o.mot)}</b><br>${esc(dir(o))}</p><div class="row">${B("asignar", o.id, "Mandar de nuevo")}${B("cerrar", o.id, "Dejar cancelado")}</div></div>`).join("");
     if (si.length) h += `<h2>Sin cadete</h2>` + si.map((o) => `<div class="con">${ped(o)}${B("asignar", o.id, "Asignar cadete", "p")}</div>`).join("");
     if (en.length) h += `<h2>En reparto<small>${en.length}</small></h2>` + en.map(([o, n]) => ped(o, n)).join("");
-    return si.length + en.length ? h : h + vacio("bolsa", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
+    return si.length + en.length ? h : h + vacio("vaso", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
   },
   mapa: () => `<div class="hoja tres3">${S.c.map((C, c) => { const a = activo(c), l = cola(c); return `<button type="button" data-t="cadetes" style="--c:${C.on ? COL[c] : "var(--mut)"}"><b><i></i>Cadete ${c + 1}</b><small>${a ? a.st === "llego" ? "en domicilio" : C.on && C.t ? "llega en " + corto(falta(c, a)) : "en camino" : l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : C.on ? "libre" : "sin conectar"}</small></button>`; }).join("")}</div>`,
   cadetes: () => S.c.map((C, c) => {
@@ -243,7 +244,8 @@ const L_ = {
   }).join(""),
   fin() {
     const f = S.o.filter((o) => o.st === "ok" || (o.st === "no" && o.cerr)).sort((a, b) => b.h - a.h);
-    return (f.length ? f.map((o) => ped(o)).join("") : vacio("ok", "Todavía no hay entregas", "Acá quedan los pedidos entregados y cancelados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
+    const ok = f.filter((o) => o.st === "ok"), prom = ok.length ? Math.max(1, Math.round(ok.reduce((s, o) => s + o.h - o.t, 0) / ok.length / 6e4)) : 0, cobrado = ok.reduce((s, o) => s + (o.cob === 1 ? o.total : 0), 0);
+    return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span><span><b>${$$(cobrado)}</b>en efectivo</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados y cancelados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
   },
 };
 const irA = (o) => `https://www.google.com/maps/dir/?api=1&destination=${(M.lat - o.y / M.ky).toFixed(6)},${(M.lon + o.x / M.kx).toFixed(6)}`;
@@ -254,7 +256,7 @@ const C_ = {
     const c = S.yo.c, l = cola(c), o = l[0], plata = efectivo(c);
     if (!o) return invita() + gpsMal() + (plata ? vacio("ok", "Terminaste", `Volvé al local y entregá ${$$(plata)}.`) : vacio("moto", "No tenés pedidos", "Cuando llegue uno, suena.")) + '<p class="nota">El local ve dónde estás mientras tengas esta página abierta.</p>';
     const va = o.st !== "pend", tel = o.tel && o.tel.replace(/[^\d+]/g, ""), d = telefono(o);
-    return invita() + gpsMal() + `<div class="caj big" data-k="${o.id}" style="--c:${COL[c]}"><span class="es">${o.st === "llego" ? "Llegaste" : va ? "Vas para acá" + (gps.pos && mapa ? ", " + corto(falta(c, o)) : "") : "Próxima entrega"}</span><b class="di">${esc(dir(o))}</b>${sub(o)}` +
+    return invita() + gpsMal() + `<div class="caj big" data-k="${o.id}" style="--c:${COL[c]}"><div class="frente"><span class="es">${o.st === "llego" ? "Llegaste" : va ? "Vas para acá" + (gps.pos && mapa ? ", " + corto(falta(c, o)) : "") : "Próxima entrega"}</span><b class="di">${esc(dir(o))}</b>${sub(o)}<div class="calle${o.st === "camino" ? " anda" : ""}" aria-hidden="true" style="--a:${{ camino: .45, llego: .84 }[o.st] || 0}">${I("reparto")}<svg class="ico meta"><use href="#i-mapa"/></svg></div></div>` +
       `<div class="acs">${mapa ? `<a target="_blank" rel="noopener" href="${irA(o)}">${I("ir")}Cómo llegar</a>` : ""}${tel ? `<a href="tel:${esc(tel)}">${I("tel")}Llamar</a>` : ""}${d ? `<a target="_blank" rel="noopener" href="https://wa.me/${d}">${I("msj")}WhatsApp</a>` : ""}</div>` +
       `<div class="it">${items(o)}</div><div class="pg">${pago(o)}${o.cob === 2 ? ", preguntá al local antes de entregar" : ""}</div>${obs(o)}${boton(o, l.length)}${va ? `<div class="row">${B("obs", o.id, "Observación")}${B("no", o.id, "Cancelado")}</div>` : ""}</div>` +
       (l.length > 1 ? `<h2>Después<small>${l.length - 1}</small></h2>${l.slice(1).map((x, i) => `<div class="con">${ped(x, i + 2)}${B("ir", x.id, "Ir primero a este")}</div>`).join("")}` : "");
@@ -262,13 +264,13 @@ const C_ = {
   mapa() { const l = cola(S.yo.c), o = l[0]; return gpsMal() + (o ? `<div class="hoja"><div class="cab"><div class="tx"><b>${esc(dir(o))}</b><span class="li">${o.st === "camino" && gps.pos && mapa ? "A unos " + min(falta(S.yo.c, o)) : linea(o)}</span></div><a class="btn" target="_blank" rel="noopener" href="${mapa ? irA(o) : "#"}">${I("ir")}Cómo llegar</a></div>${boton(o, l.length)}</div>` : ""); },
   fin() {
     const f = S.o.filter((o) => o.st === "ok" || o.st === "no").sort((a, b) => b.h - a.h), plata = efectivo(S.yo.c);
-    return (plata ? `<div class="caj"><div class="nus dos2"><span><b>${$$(plata)}</b>para entregar en el local</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("ok", "Todavía no hay entregas", "Acá quedan las que vayas haciendo."));
+    return (plata ? `<div class="caj"><div class="nus dos2"><span><b>${$$(plata)}</b>para entregar en el local</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("moto", "Todavía no hay entregas", "Acá quedan las que vayas haciendo."));
   },
 };
 function ver(o) {
   const v = S.yo.rol === "local" && (vivo(o) || o.st === "sin");
   $("d2t").textContent = dir(o);
-  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}<div class="it">${items(o)}</div><div class="pg">${pago(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : wa(o, "Avisar al cliente", "Hola, somos Luto Bebidas. Tu pedido ya va en camino.")}${o.cob === 2 ? B("verif", o.id, "Transferencia recibida") : ""}${B("ed", o.id, "Editar")}` : "");
+  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}<div class="it">${items(o)}</div><div class="pg">${pago(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : wa(o, "Avisar al cliente", `Hola, somos Luto Bebidas. Tu pedido ya va en camino${o.st === "camino" && mapa && S.c[o.cad].t ? ` y llega en unos ${min(falta(o.cad, o))}` : ""}.`)}${o.cob === 2 ? B("verif", o.id, "Transferencia recibida") : ""}${B("ed", o.id, "Editar")}` : "");
   $("d2b").onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) { $("d2").close(); tocar(b); } }; $("d2").showModal();
 }
 const LOC = () => ({ x: 0, y: 0, c: "#111", t: "L", local: true });
@@ -302,23 +304,28 @@ function animar(antes) {
 }
 const ancho = matchMedia("(min-width:900px)"); ancho.addEventListener("change", () => S && pintar());
 const BARRA = { local: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], 0, ["cadetes", "moto", "Cadetes"], ["fin", "ok", "Terminados"]], cadete: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], ["fin", "ok", "Hechos"]] };
+const insignia = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no se puede */ } }; // número sobre el ícono de la app
+function fiesta() { // tilde grande al entregar; no frena los toques
+  if (quieto.matches) return; const d = document.createElement("div"); d.id = "fiesta"; d.setAttribute("aria-hidden", "true"); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4 8-9"/></svg>'; document.body.append(d);
+  d.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1, offset: .25 }, { transform: "scale(1)", opacity: 1, offset: .7 }, { transform: "scale(1.15)", opacity: 0 }], { duration: 950, easing: "ease-out" }).onfinish = () => d.remove();
+}
 function pintar() {
   if (!S) return;
   if (!tab) try { tab = sessionStorage.getItem("luto:tab"); } catch { /* arranca en la primera */ }
   if (!BARRA[S.yo.rol].some((x) => x && x[0] === tab)) tab = "pedidos";
   const L = S.yo.rol === "local", dos = L && ancho.matches; if (dos && tab === "mapa") tab = "pedidos"; // en la compu el mapa está siempre a la vista
-  const m = $("main").classList; m.toggle("dos", dos); m.toggle("lleno", tab === "mapa"); $("quien").textContent = L ? "Local" : "Cadete " + (S.yo.c + 1);
-  const n = L ? alertas().length + fallidos().length + sinCad().length : S.o.filter(vivo).length; document.title = (n ? `(${n}) ` : "") + "Luto Envíos";
+  const m = $("main").classList; m.toggle("dos", dos); m.toggle("lleno", tab === "mapa"); $("otras").hidden = !L; $("quien").textContent = L ? "Local" : "Cadete " + (S.yo.c + 1);
+  const n = L ? alertas().length + fallidos().length + sinCad().length : S.o.filter(vivo).length; document.title = (n ? `(${n}) ` : "") + "Luto Envíos"; insignia(n);
   const nav = BARRA[S.yo.rol].filter((x) => !x || !dos || x[0] !== "mapa").map((x) => x ? `<button type="button" data-t="${x[0]}" ${x[0] === tab ? 'aria-current="page"' : ""}>${I(x[1])}<span>${x[2]}</span>${x[0] === "pedidos" && n ? `<em>${n}</em>` : ""}</button>` : `<button type="button" class="mas" data-a="pegar" data-id="0" aria-label="Cargar pedido">${I("mas")}</button>`).join("");
   if (nav !== barra) { const f = $("barra").contains(document.activeElement) && document.activeElement.dataset.t; barra = nav; $("barra").innerHTML = nav; if (f) $("barra").querySelector(`[data-t="${f}"]`)?.focus(); }
   const h = (L ? L_ : C_)[tab]();
   $("mapa").hidden = !mapa || !(dos || tab === "mapa");
-  if (h !== dibujo && document.activeElement?.id !== "fecha") { const v = $("fecha")?.value, f = $("app").contains(document.activeElement) && document.activeElement.dataset, q = f && f.a ? `[data-a="${f.a}"][data-id="${f.id}"]` : ""; const antes = new Map([...claves()].map(([k, e]) => [k, e.offsetTop])), misma = dibujo && pantalla === tab; dibujo = h; pantalla = tab; $("app").innerHTML = h; if (misma) animar(antes); if (v && $("fecha")) $("fecha").value = v; if (q) $("app").querySelector(q)?.focus({ preventScroll: true }); }
+  if (h !== dibujo && document.activeElement?.id !== "fecha") { const v = $("fecha")?.value, f = $("app").contains(document.activeElement) && document.activeElement.dataset, q = f && f.a ? `[data-a="${f.a}"][data-id="${f.id}"]` : ""; const antes = new Map([...claves()].map(([k, e]) => [k, e.offsetTop])), misma = dibujo && pantalla === tab; dibujo = h; pantalla = tab; $("app").innerHTML = h; if (misma) animar(antes); else if (!quieto.matches) [...$("app").children].slice(0, 8).forEach((e, i) => e.animate([{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: i * 45, easing: "ease-out", fill: "backwards" })); if (v && $("fecha")) $("fecha").value = v; if (q) $("app").querySelector(q)?.focus({ preventScroll: true }); }
   if (!$("mapa").hidden) enMapa();
   despierta();
 }
 const ponerTab = (t) => { tab = t; try { sessionStorage.setItem("luto:tab", t); } catch { /* no se recuerda */ } }; // al actualizar queda en la misma sección
-const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); ponerTab(t); pintar(); scrollTo(0, 0); if (!quieto.matches) $("app").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 170, easing: "ease-out" }); };
+const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); ponerTab(t); pintar(); scrollTo(0, 0); };
 let pantalla = "", volver = null;
 function toast(m, d) { clearTimeout(timer); volver = d || null; $("toast").hidden = false; $("toast").firstElementChild.textContent = m; $("undo").hidden = !d; timer = setTimeout(() => { $("toast").hidden = true; }, d ? 9000 : 5000); }
 $("undo").addEventListener("click", () => { const v = volver; $("toast").hidden = true; if (v) hacer(v[0], v[1], "Deshecho"); });
@@ -336,7 +343,7 @@ async function tocar(b) {
   }
   ocupado = true; b.disabled = true;
   if (a === "rinde") await hacer("rinde", { c: +id, ids: S.o.filter((x) => x.cad === +id && x.st === "ok" && x.cob === 1 && !x.rend).map((x) => x.id) }, "Efectivo recibido");
-  else if (a === "ok") await hacer("ok", { id: +id, sig: siguiente(+id) }, "Entregado", ["reabrir", { id: +id }]);
+  else if (a === "ok") { fiesta(); await hacer("ok", { id: +id, sig: siguiente(+id) }, "Entregado", ["reabrir", { id: +id }]); }
   else { if (a === "ir") auto = 0; await hacer(a, { id: +id, ...(a === "visto" ? { n: o.obs.length } : {}) }, { verif: "Transferencia recibida", cerrar: "Quedó cancelado" }[a]); }
   ocupado = false; if (b.isConnected) b.disabled = false;
   if (["ok", "ir"].includes(a)) scrollTo(0, 0);
@@ -358,6 +365,16 @@ function motivo(o, no) {
 const pasos = (t, l) => { $("d2t").textContent = t; $("d2b").innerHTML = `<ol class="pasos">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`; $("d2b").onclick = null; $("d2").showModal(); };
 const instalar = () => pasos("Instalar en iPhone", ["Abrí esta página en <b>Safari</b>.", "Tocá <b>Compartir</b>, el cuadrado con la flecha hacia arriba. Si no lo ves, está dentro del menú que aparece al lado de la dirección.", "Bajá y tocá <b>Agregar a Inicio</b>.", "Dejá prendido <b>Abrir como app web</b> y tocá <b>Agregar</b>.", "Abrí <b>Envíos</b> desde el ícono nuevo y entrá con tu usuario."]);
 const ayudaGps = () => pasos("Activar la ubicación", IOS ? ["En los <b>Ajustes</b> del iPhone, entrá en <b>Privacidad y seguridad</b> y en <b>Localización</b>. Tiene que estar prendida.", "En la lista de apps, tocá <b>Sitios de Safari</b> y elegí <b>Al usar la app</b>.", "Volvé a la lista. Al final, en <b>Servicios del sistema</b>, prendé la <b>navegación web en apps</b>.", "Cerrá Envíos del todo y abrila otra vez. Si sigue bloqueada, borrá el ícono y volvé a agregarlo."] : ["Tocá el ícono que está al lado de la dirección. Si la tenés instalada, mantené apretado el ícono de Envíos y tocá <b>Información</b>.", "Entrá en <b>Permisos</b> y en <b>Ubicación</b>.", "Elegí <b>Permitir</b> y volvé a la app."]);
+// el local llega al catálogo y a su administrador desde acá, así alcanza con guardar un solo link
+const CATALOGO = "https://ankko10.github.io/lutobebidas10/";
+$("otras").addEventListener("click", () => {
+  const a = (u, t) => `<a class="btn" target="_blank" rel="noopener" href="${CATALOGO}${u}">${t}</a>`;
+  $("d2t").textContent = "Catálogo de Luto"; $("d2b").innerHTML = a("admin.html", "Administrar productos") + a("", "Ver lo que ven los clientes") + '<button type="button" data-l>Mandar el link a un cliente</button>';
+  $("d2b").onclick = async (e) => {
+    if (!e.target.closest("[data-l]")) return; $("d2").close();
+    try { if (navigator.share) return await navigator.share({ title: "Luto Bebidas", url: CATALOGO }); await navigator.clipboard.writeText(CATALOGO); toast("Link copiado"); } catch (x) { if (x.name !== "AbortError") toast("No se pudo compartir. El link es " + CATALOGO); }
+  }; $("d2").showModal();
+});
 $("li").hidden = !IOS || INSTALADA; $("li").addEventListener("click", instalar);
 $("d2x").addEventListener("click", () => $("d2").close());
 
@@ -420,6 +437,10 @@ $("form").addEventListener("submit", async (e) => {
   try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;
 });
+{ // la entrada se ve una vez al abrir; al actualizar no, y un toque la saltea
+  const e = $("entrada"), saca = () => e.remove(); let ya = false; try { ya = sessionStorage.getItem("luto:entro"); sessionStorage.setItem("luto:entro", 1); } catch { /* se ve siempre */ }
+  if (ya) saca(); else { e.addEventListener("pointerdown", saca); e.addEventListener("animationend", (x) => { if (x.target === e) saca(); }); }
+}
 (async () => {
   mapear().catch(() => {});
   const u = lee("luto:ultimo"), sirve = u && Date.now() - u.t < 432e5; if (!sirve) guarda("luto:ultimo", null); // no quedan direcciones viejas en el celular
