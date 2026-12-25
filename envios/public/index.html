@@ -3,29 +3,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Luto Envíos</title><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#111111">
 <link rel="manifest" href="/manifest.json"><link rel="icon" href="/icono-192.png"><link rel="apple-touch-icon" href="/icono-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="/app.css"></head><body>
+<link rel="stylesheet" href="/app.css?v=0"><script defer src="/mapa.js?v=0"></script><script defer src="/leer.js?v=0"></script><script defer src="/app.js?v=0"></script></head><body>
 <form id="login" hidden><img src="/icono-192.png" alt="Luto Bebidas"><h1>Envíos</h1>
 <label>Usuario<input id="lu" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
 <p class="err" id="le" role="alert"></p><button class="p xl" id="lb">Entrar</button></form>
-<div id="todo" hidden><header><div><img src="/icono-192.png" alt=""><div><h1>Envíos</h1><p id="quien"></p></div><button id="salir">Salir</button></div></header>
+<div id="todo" hidden><header><h1>Envíos</h1><span id="quien"></span><button id="salir">Salir</button></header>
 <p class="red" id="red" role="status" hidden></p>
-<main id="main"><div class="seg" id="seg"><button data-t="p">Pedidos <em id="np"></em></button><button data-t="m">Seguimiento</button></div>
-<div class="map" id="mapa"><div class="z"><button data-z="+" aria-label="Acercar">+</button><button data-z="-" aria-label="Alejar">−</button><button data-z="f">Todo</button></div><span class="osm">© OpenStreetMap, Overture Maps</span></div>
-<div class="in" id="app"></div></main></div>
+<main id="main"><div class="in" id="app"></div>
+<div class="map" id="mapa" hidden><div class="z"><button data-z="+" aria-label="Acercar">+</button><button data-z="-" aria-label="Alejar">−</button><button data-z="f">Todo</button></div><span class="osm">© OpenStreetMap, Overture Maps</span></div>
+<div class="in" id="app2"></div></main></div>
 <div id="toast" role="status" hidden><span></span><button id="undo">Deshacer</button></div>
-<dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt">Cargar pedido</h2>
-<div id="pega"><label>Pegá el mensaje de WhatsApp<textarea id="fw" rows="3" placeholder="Mantené apretado y elegí Pegar"></textarea></label></div><p id="av" class="msg" role="status" hidden></p>
-<label>Calle<input id="fs" list="calles" autocomplete="off"></label>
-<div class="two"><label>Altura<input id="fh" inputmode="numeric" autocomplete="off"></label><label>o esquina<input id="fe" list="calles" autocomplete="off"></label></div>
-<p class="tip" id="tip"></p>
-<div class="map" id="mf"><div class="z"><button type="button" data-z="+" aria-label="Acercar">+</button><button type="button" data-z="-" aria-label="Alejar">−</button></div></div>
-<label>Qué pidió<textarea id="fi" rows="3"></textarea></label>
-<div class="two"><label>Pago<select id="fp"><option value="">Elegí</option><option value="1">Efectivo</option><option value="2">Transferencia, sin verificar</option><option value="0">Ya pagó</option></select></label><label>Total<input id="ft" inputmode="numeric" autocomplete="off"></label></div>
-<details id="mas"><summary>Más datos (opcional)</summary><label>Referencia<input id="fr" autocomplete="off" placeholder="Portón negro, timbre 2"></label><div class="two"><label>Cliente<input id="fn" autocomplete="off"></label><label>Teléfono<input id="fl" inputmode="tel" autocomplete="off"></label></div><label>¿Con cuánto paga?<input id="fc" inputmode="numeric" autocomplete="off"></label></details>
-<p class="lab" id="al">Quién lo lleva</p><div class="asi" id="fa" role="group" aria-labelledby="al"></div>
-<p class="err" id="er" role="alert"></p><div class="row"><button type="button" id="fx">Cerrar</button><button type="button" id="fd">Borrar</button><button class="p" id="fg">Guardar</button></div></form></dialog>
-<dialog id="d2" aria-labelledby="d2t"><h2 id="d2t"></h2><div id="d2b"></div><button type="button" id="d2x" style="width:100%">Cerrar</button></dialog>
-<datalist id="calles"></datalist>
-<script src="/mapa.js"></script><script src="/leer.js"></script><script src="/app.js"></script></body></html>
+<dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt"></h2>
+<label id="pega">Pegá el mensaje de WhatsApp<textarea id="fw" rows="3" placeholder="Mantené apretado y elegí Pegar"></textarea></label>
+<div id="res" hidden><div id="rt"></div><button type="button" id="rc">Corregir</button></div><p id="av" class="msg" role="status" hidden></p>
+<div id="dir"><label>Dirección<input id="fs" list="calles" autocomplete="off" placeholder="San Martín 2500, o San Martín y Salta"></label></div>
+<div class="map" id="mf"><div class="z"><button type="button" data-z="+" aria-label="Acercar">+</button><button type="button" data-z="-" aria-label="Alejar">−</button></div></div><p class="tip" id="tip"></p>
+<div id="ped"><label>Qué pidió<textarea id="fi" rows="2"></textarea></label></div>
+<div id="pag"><p class="lab" id="pl">Cómo paga</p><input type="hidden" id="fp"><div class="tres" role="group" aria-labelledby="pl"><button type="button" data-p="1">Efectivo</button><button type="button" data-p="2">Transfiere</button><button type="button" data-p="0">Ya pagó</button></div>
+<div class="two" id="cobro"><label>Total<input id="ft" inputmode="numeric" autocomplete="off"></label><label>Paga con (opcional)<input id="fc" inputmode="numeric" autocomplete="off"></label></div></div>
+<details id="mas"><summary>Nombre, teléfono, timbre</summary><label>Timbre o referencia<input id="fr" autocomplete="off"></label><div class="two"><label>Nombre<input id="fn" autocomplete="off"></label><label>Teléfono<input id="fl" inputmode="tel" autocomplete="off"></label></div></details>
+<div class="asi" id="fa" role="group" aria-label="Quién lo lleva"></div>
+<div class="fijo"><p class="err" id="er" role="alert"></p><div class="row"><button type="button" id="fx">Cerrar</button><button type="button" id="fd">Borrar</button><button class="p" id="fg">Guardar</button></div></div></form></dialog>
+<dialog id="d2" aria-labelledby="d2t"><h2 id="d2t"></h2><div id="d2b"></div><button type="button" id="d2x" class="todo">Cerrar</button></dialog>
+<datalist id="calles"></datalist></body></html>

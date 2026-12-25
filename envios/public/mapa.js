@@ -1,7 +1,8 @@
 // Mapa de calles, buscador de esquinas y cálculo de recorridos. Datos: mapa.json (metros desde el local, x al este, y al sur).
+const VER=new URL(document.currentScript.src).search;
 const Calles={
  async load(){
-  const res=await fetch('mapa.json');if(!res.ok)throw res.status;const d=await res.json(),N=d.nodes,M=this;Object.assign(M,d);M.count=N.length/2;
+  const res=await fetch('/mapa.json'+VER);if(!res.ok)throw res.status;const d=await res.json(),N=d.nodes,M=this;Object.assign(M,d);M.count=N.length/2;
   M.px=i=>N[2*i];M.py=i=>N[2*i+1];M.adj=Array.from({length:M.count},()=>[]);M.pts=[];M.vel=[11,8,6,1.5];// metros por segundo
   d.edges.forEach((e,k)=>{const p=[[M.px(e[0]),M.py(e[0])]];for(let i=5;i<e.length;i+=2)p.push([e[i],e[i+1]]);p.push([M.px(e[1]),M.py(e[1])]);M.pts.push(p);
    let l=0;for(let i=1;i<p.length;i++)l+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);const t=l/M.vel[e[3]]+4;
@@ -78,11 +79,11 @@ class Mapa{
   // nombres de calles: uno por calle, el tramo más cercano al centro
   if(s>.07){const bx=[],B=new Map(),hw=this.w/2/s,hh=this.h/2/s;M.edges.forEach((e,i)=>{if(!e[2]||(s<.2&&e[3]>1))return;const p=M.pts[i],k=p.length>>1,a=p[k-1],b=p[k],X=(a[0]+b[0])/2,Y=(a[1]+b[1])/2;if(Math.abs(X-x)>hw*.86||Math.abs(Y-y)>hh*.9)return;const D=Math.hypot(X-x,Y-y)-Math.hypot(a[0]-b[0],a[1]-b[1])*.8,o=B.get(e[2]);if(!o||D<o.D)B.set(e[2],{D,X,Y,k:e[3],r:Math.atan2(b[1]-a[1],b[0]-a[0]),n:M.names[e[2]]})});
    for(const p of this.pins){const q=this.scr(p.x,p.y);bx.push([q[0]-18,q[1]-36,q[0]+18,q[1]+6])}
-   g.font='600 12px Montserrat,Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=3.5;g.strokeStyle=C.ha;g.fillStyle=C.tx;
+   g.font='600 12px system-ui,Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=3.5;g.strokeStyle=C.ha;g.fillStyle=C.tx;
    [...B.values()].sort((a,b)=>a.k-b.k||a.D-b.D).forEach(o=>{const n=o.n.replace(/^Avenida /,'Av. ').replace(/^Bulevar /,'Bv. '),q=this.scr(o.X,o.Y),w=g.measureText(n).width/2+3;let r=o.r;if(r>Math.PI/2)r-=Math.PI;if(r<-Math.PI/2)r+=Math.PI;const a=Math.abs(Math.cos(r))*w+7,h=Math.abs(Math.sin(r))*w+7,b=[q[0]-a,q[1]-h,q[0]+a,q[1]+h];if(bx.some(z=>b[0]<z[2]&&b[2]>z[0]&&b[1]<z[3]&&b[3]>z[1]))return;bx.push(b);g.save();g.translate(q[0],q[1]);g.rotate(r);g.strokeText(n,0,0);g.fillText(n,0,0);g.restore()})}
   g.textAlign='center';g.textBaseline='middle';
   for(const p of this.pins){const q=this.scr(p.x,p.y),R=p.big?17:13;g.fillStyle=p.c;g.strokeStyle='#fff';g.lineWidth=2.5;g.beginPath();
    if(p.moto){g.arc(q[0],q[1],16,0,7);g.lineWidth=4}else if(p.local)g.rect(q[0]-13,q[1]-13,26,26);else{g.moveTo(q[0],q[1]);g.lineTo(q[0]-R*.72,q[1]-R*1.25);g.arc(q[0],q[1]-R*1.75,R,Math.PI*.8,Math.PI*2.2);g.closePath()}
-   g.stroke();g.fill();g.fillStyle='#fff';g.font=`800 ${p.big?17:14}px Montserrat,Arial,sans-serif`;g.fillText(p.t,q[0],p.local||p.moto?q[1]+1:q[1]-R*1.7)}
+   g.stroke();g.fill();g.fillStyle='#fff';g.font=`800 ${p.big?17:14}px system-ui,Arial,sans-serif`;g.fillText(p.t,q[0],p.local||p.moto?q[1]+1:q[1]-R*1.7)}
  }
 }

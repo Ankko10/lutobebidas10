@@ -68,7 +68,7 @@ async function entrar(req, res, b) {
   await redis(["DEL", k]);
   const t = Buffer.from(JSON.stringify({ u: n, m: marca(u), v: Date.now() + DIAS_SESION * 864e5 })).toString("base64url");
   res.setHeader("Set-Cookie", galleta(t + "." + firma(t), DIAS_SESION * 86400));
-  return { yo: { rol: u.rol, c: u.c ?? -1 } };
+  return { rol: u.rol, c: u.c ?? -1 };
 }
 
 // ---------- Datos ----------
@@ -87,7 +87,7 @@ async function lugar(c, sin) {
   if (!Number.isInteger(c) || c < -1 || c >= CADETES) throw new Aviso("Cadete inválido.");
   if (c >= 0 && (await leer()).o.filter((o) => o.cad === c && VIVO.includes(o.st) && o.id !== sin).length >= MAX_POR_CADETE) throw new Aviso(`Ese cadete ya tiene ${MAX_POR_CADETE} pedidos.`, 409);
 }
-const poner = (o, c) => { o.cad = c; o.st = c < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; };
+const poner = (o, c) => { o.cad = c; o.st = c < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; delete o.sale; };
 const hoy = (t) => new Date(t - 3 * 36e5).toISOString().slice(0, 10); // fecha en Argentina
 async function archivar(e) { // lo terminado hace rato pasa al historial, así la pantalla sigue liviana
   const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
@@ -113,19 +113,26 @@ const LOCAL = {
 };
 const propio = (yo, id, fn) => cambiar(id, (o) => { if (o.cad !== yo.c) throw new Aviso("Ese pedido ya no es tuyo.", 409); return fn(o); });
 const debe = (o, ...st) => { if (!st.includes(o.st)) throw new Aviso("Ese pedido cambió. Fijate cómo quedó.", 409); };
+// después de cerrar una entrega arranca sola la siguiente del mismo viaje
+const seguir = async (b, yo) => { if (Number.isInteger(b.sig)) try { await propio(yo, b.sig, (o) => { if (o.st === "pend" && o.sale) o.st = "camino"; }); } catch (e) { if (!(e instanceof Aviso)) throw e; } };
 const CADETE = {
   async ir(b, yo) {
-    for (const o of (await leer()).o) if (o.cad === yo.c && o.id !== b.id && ["camino", "llego"].includes(o.st)) await propio(yo, o.id, (x) => { x.st = "pend"; });
-    await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; });
+    const l = (await leer()).o.filter((o) => o.cad === yo.c && VIVO.includes(o.st)), sigue = l.some((o) => o.st !== "pend");
+    // al salir se lleva todo lo que tiene; lo que le asignen después queda para la próxima salida
+    for (const o of l) if (o.id !== b.id && (o.st !== "pend" || !sigue)) await propio(yo, o.id, (x) => { if (VIVO.includes(x.st)) { x.st = "pend"; x.sale = 1; } });
+    await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; o.sale = 1; });
   },
   llegue: (b, yo) => propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "llego"; }),
-  ok: (b, yo) => propio(yo, b.id, (o) => { debe(o, "llego"); o.st = "ok"; o.h = Date.now(); }),
-  no: (b, yo) => propio(yo, b.id, (o) => { debe(o, "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = Date.now(); }),
-  reabrir: (b, yo) => propio(yo, b.id, (o) => { debe(o, "ok", "no"); if (o.rend || o.cerr) throw new Aviso("El local ya lo cerró.", 409); o.st = "llego"; o.h = 0; o.mot = ""; }),
+  async ok(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "ok"; o.h = Date.now(); }); await seguir(b, yo); },
+  async no(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = Date.now(); }); await seguir(b, yo); },
+  async reabrir(b, yo) {
+    await propio(yo, b.id, (o) => { debe(o, "ok", "no"); if (o.rend || o.cerr) throw new Aviso("El local ya lo cerró.", 409); o.st = "llego"; o.h = 0; o.mot = ""; });
+    for (const o of (await leer()).o) if (o.cad === yo.c && o.id !== b.id && ["camino", "llego"].includes(o.st)) await propio(yo, o.id, (x) => { if (VIVO.includes(x.st)) x.st = "pend"; });
+  },
   obs: (b, yo) => propio(yo, b.id, (o) => { const t = txt(b.t, 300); if (!t) throw new Aviso("Escribí la observación."); if (o.obs.length > 30) throw new Aviso("Ese pedido ya tiene muchas observaciones."); o.obs.push({ t, h: Date.now() }); }),
   async gps(b, yo) {
     const p = b.p, bien = p && Number.isFinite(+p.x) && Number.isFinite(+p.y) && Math.abs(p.x) < 1e6 && Math.abs(p.y) < 1e6;
-    const c = { on: !!b.on, ...(bien ? { x: Math.round(p.x), y: Math.round(p.y), t: Date.now() } : {}) };
+    const c = { on: !!b.on, u: Date.now(), ...(bien ? { x: Math.round(p.x), y: Math.round(p.y), t: Date.now() } : {}) };
     if (!bien) { const [v] = await redis(["HGET", K, "c:" + yo.c]); if (v) { const { x, y, t } = JSON.parse(v); if (t) Object.assign(c, { x, y, t }); } }
     await redis(["HSET", K, "c:" + yo.c, JSON.stringify(c)]);
   },
@@ -143,7 +150,7 @@ export default async function handler(req, res) {
     const org = req.headers.origin; if (org && new URL(org).host !== req.headers.host) throw new Aviso("Origen no permitido.", 403);
     if (!process.env.SECRETO || !process.env.USUARIOS) throw new Aviso("Falta configurar los usuarios.", 503);
     const b = req.body && typeof req.body === "object" ? req.body : {}, a = String(b.a || "");
-    if (a === "entrar") return res.status(200).json(await entrar(req, res, b));
+    if (a === "entrar") { const yo = await entrar(req, res, b); return res.status(200).json(vista(await leer(), yo)); }
     if (a === "salir") { res.setHeader("Set-Cookie", galleta("", 0)); return res.status(200).json({}); }
     const yo = sesion(req); if (!yo) throw new Aviso("Entrá con tu usuario.", 401);
     if (a === "dia") {
