@@ -10,8 +10,9 @@ let gps = { on: false, id: null, pos: null, err: "" }, lock = null, audio = null
 // ---------- comunicación ----------
 async function api(a, d = {}) {
   let r;
-  try { r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a, ...d }) }); } catch { throw Object.assign(new Error("Sin conexión. Revisá internet."), { red: true }); }
-  const j = await r.json().catch(() => ({ error: "El servidor no responde." }));
+  try { r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a, ...d }), signal: AbortSignal.timeout?.(12000) }); } catch { throw Object.assign(new Error("Sin conexión. Revisá internet."), { red: true }); }
+  const j = await r.json().catch(() => null);
+  if (!j) throw Object.assign(new Error("El servidor no responde. Probá de nuevo."), { red: true }); // contestó otra página (sin datos, wifi con clave): no es un rechazo
   if (r.status === 401 && a !== "entrar") { fuera(); throw new Error(j.error); }
   if (!r.ok) throw Object.assign(new Error(j.error), { red: r.status >= 500 });
   return j;
@@ -35,11 +36,11 @@ const EFECTO = {
   no(o, d) { o.mot = d.t; termina(o, "no", d); },
   reabrir(o) { otros(o.id).forEach((x) => { x.st = "pend"; }); o.st = "llego"; o.h = 0; o.mot = ""; },
   obs(o, d) { if (!o.obs.some((x) => x.k === d.k)) o.obs.push({ t: d.t, h: d.h, k: d.k }); },
-  visto(o) { o.obs.forEach((x) => { x.v = 1; }); },
+  visto(o, d) { o.obs.slice(0, d.n ?? 99).forEach((x) => { x.v = 1; }); },
   verif(o) { if (o.cob === 2) o.cob = 0; },
   cerrar(o) { if (o.st === "no") o.cerr = true; },
   asignar(o, d) { o.cad = d.cad; o.st = d.cad < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; delete o.sale; },
-  rinde(_, d) { S.o.forEach((x) => { if (x.cad === d.c && x.st === "ok" && x.cob === 1) x.rend = 1; }); },
+  rinde(_, d) { S.o.forEach((x) => { if (d.ids ? d.ids.includes(x.id) : x.cad === d.c && x.st === "ok" && x.cob === 1) x.rend = 1; }); },
 };
 function rehacer() { // lo que se ve = lo último del servidor + lo que todavía no se mandó
   S = structuredClone(base);
@@ -58,7 +59,7 @@ async function mandar() {
       if (e.red) { red(`Sin señal. ${faltan.length === 1 ? "Un cambio queda guardado y se manda solo" : faltan.length + " cambios quedan guardados y se mandan solos"}.`); reintento = setTimeout(mandar, 6000); break; }
       faltan.shift(); anota(); ++turno;
       try { recibir(await api("estado"), ++turno); } catch { rehacer(); }
-      const o = S && by(f.d.id); if (!(f.otra && o && { ir: "camino", llegue: "llego", ok: "ok", no: "no" }[f.a] === o.st)) toast(e.message); // si ya había llegado, no molesta
+      const o = S && by(f.d.id); if (!(f.otra && o && { ir: "camino", llegue: "llego", ok: "ok", no: "no", reabrir: "llego" }[f.a] === o.st)) toast(e.message); // si ya había llegado, no molesta
     } finally { f.otra = true; }
   }
   mandando = false;
@@ -326,9 +327,9 @@ async function tocar(b) {
     return abrir(a === "ed" ? o : null, t === ultimo ? "" : t); // lo ya cargado no se ofrece otra vez
   }
   ocupado = true; b.disabled = true;
-  if (a === "rinde") await hacer("rinde", { c: +id }, "Efectivo recibido");
+  if (a === "rinde") await hacer("rinde", { c: +id, ids: S.o.filter((x) => x.cad === +id && x.st === "ok" && x.cob === 1 && !x.rend).map((x) => x.id) }, "Efectivo recibido");
   else if (a === "ok") await hacer("ok", { id: +id, sig: siguiente(+id) }, "Entregado", ["reabrir", { id: +id }]);
-  else { if (a === "ir") auto = 0; await hacer(a, { id: +id }, { verif: "Transferencia recibida", cerrar: "Quedó cancelado" }[a]); }
+  else { if (a === "ir") auto = 0; await hacer(a, { id: +id, ...(a === "visto" ? { n: o.obs.length } : {}) }, { verif: "Transferencia recibida", cerrar: "Quedó cancelado" }[a]); }
   ocupado = false; if (b.isConnected) b.disabled = false;
   if (["ok", "ir"].includes(a)) scrollTo(0, 0);
 }
@@ -398,7 +399,7 @@ $("fs").addEventListener("change", ubica);
 $("fw").addEventListener("input", () => { if (val("fw")) interpretar(val("fw")); });
 $("rc").addEventListener("click", () => mostrar(true));
 $("fx").addEventListener("click", () => $("dlg").close());
-$("fd").addEventListener("click", async () => { if ($("fd").textContent === "Borrar") { $("fd").textContent = "¿Seguro? Tocá de nuevo"; return; } if (await hacer("borrar", { id: ed }, "Pedido borrado")) $("dlg").close(); });
+$("fd").addEventListener("click", async () => { if ($("fd").textContent === "Borrar") { $("fd").textContent = "¿Seguro? Tocá de nuevo"; return; } if (await hacer("borrar", { id: ed }, "Pedido borrado")) $("dlg").close(); else $("er").textContent = $("toast").firstElementChild.textContent; });
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); if ($("fg").disabled) return;
   for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; $(k).hidden = false; return; } }
@@ -411,6 +412,7 @@ $("form").addEventListener("submit", async (e) => {
   mapear().catch(() => {});
   const u = lee("luto:ultimo"); // abre con lo último que se vio y se actualiza enseguida
   if (u && Date.now() - u.t < 432e5) { base = u.j; desfase = u.desfase; faltan = lee(cajon(base.yo)) || []; $("todo").hidden = false; rehacer(); vistos = new Set(); avisar(); }
+  else guarda("luto:ultimo", null); // no quedan direcciones viejas en el celular
   try { const j = await api("estado"); await dentro(j); }
   catch (e) { if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } }
 })();

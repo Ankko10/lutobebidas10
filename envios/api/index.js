@@ -18,6 +18,9 @@ async function redis(...cmds) {
 const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número
 const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end return 1 end return 0";
 
+// guarda el pedido y la marca de que ya entró en un solo paso: o quedan los dos o ninguno
+const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) if KEYS[2] then redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end return 1";
+
 function armar(plano) { // HGETALL → {o:[...], c:[...]}
   const e = { o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
   const p = Array.isArray(plano) ? plano : Object.entries(plano || {}).flat();
@@ -111,7 +114,8 @@ async function suscribir(b, yo) {
   const k = String(s.keys?.p256dh || ""), a = String(s.keys?.auth || "");
   if (Buffer.from(k, "base64url").length !== 65 || Buffer.from(a, "base64url").length !== 16) throw new Aviso("Este navegador no permite avisos.");
   const [n] = await redis(["HLEN", buzon(yo.c)]); if (n >= 8) await redis(["DEL", buzon(yo.c)]); // quedaron celulares viejos: se vuelven a anotar solos al abrir
-  await redis(["HSET", buzon(yo.c), campoDe(e), JSON.stringify({ e, k, a })], ["EXPIRE", buzon(yo.c), String(60 * 86400)]);
+  // un celular recibe solo los avisos del usuario con el que entró por última vez
+  await redis(...[-1, 0, 1, 2].filter((c) => c !== yo.c).map((c) => ["HDEL", buzon(c), campoDe(e)]), ["HSET", buzon(yo.c), campoDe(e), JSON.stringify({ e, k, a })], ["EXPIRE", buzon(yo.c), String(60 * 86400)]);
 }
 const lugarDe = (o) => o.calle + (o.alt ? " " + o.alt : "") + (o.esq ? " y " + o.esq : "");
 function aviso(a, o, yo) { // a quién hay que avisarle de cada acción
@@ -149,20 +153,25 @@ async function archivar(e) { // lo terminado hace rato pasa al historial, así l
 
 const LOCAL = {
   async crear(b) {
-    const d = pedido(b.o), c = b.cad ?? -1; await lugar(c);
-    if (b.k) { const [ok] = await redis(["SET", "luto:k:" + txt(b.k, 40), "1", "NX", "EX", "86400"]); if (!ok) return; } // reintento de uno que ya entró
+    const d = pedido(b.o), c = b.cad ?? -1, k = b.k ? ["luto:alta:" + txt(b.k, 40)] : [];
+    const [ya] = k.length ? await redis(["GET", ...k]) : [];
+    if (ya) { // ya había entrado y se perdió la respuesta: vale lo último que se escribió
+      await lugar(c, +ya);
+      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); return;
+    }
+    await lugar(c);
     const [id] = await redis(["HINCRBY", K, "n", "1"]);
     const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
-    await redis(["HSET", K, "o:" + id, JSON.stringify(o)]);
-    return o;
+    const [ok] = await redis(["EVAL", ALTA, String(1 + k.length), K, ...k, "o:" + id, JSON.stringify(o), String(id)]);
+    return ok === 1 ? o : undefined;
   },
   editar: (b) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; Object.assign(o, d); }); },
   borrar: (b) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }),
   async asignar(b) { await lugar(b.cad, b.id); return cambiar(b.id, (o) => { if (o.st === "pend" && o.cad === b.cad) return; if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
   verif: (b) => cambiar(b.id, (o) => { if (o.cob === 2) o.cob = 0; }),
   cerrar: (b) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }),
-  visto: (b) => cambiar(b.id, (o) => { o.obs.forEach((x) => { x.v = 1; }); }),
-  async rinde(b) { for (const o of (await leer()).o) if (o.cad === b.c && o.st === "ok" && o.cob === 1 && !o.rend) await cambiar(o.id, (x) => { x.rend = Date.now(); }); },
+  visto: (b) => cambiar(b.id, (o) => { o.obs.slice(0, b.n ?? 99).forEach((x) => { x.v = 1; }); }),
+  async rinde(b) { for (const o of (await leer()).o) if (o.cad === b.c && o.st === "ok" && o.cob === 1 && !o.rend && (!Array.isArray(b.ids) || b.ids.includes(o.id))) await cambiar(o.id, (x) => { x.rend = Date.now(); }); },
 };
 const propio = (yo, id, fn) => cambiar(id, (o) => { if (o.cad !== yo.c) throw new Aviso("Ese pedido ya no es tuyo.", 409); return fn(o); });
 const debe = (o, ...st) => { if (!st.includes(o.st)) throw new Aviso("Ese pedido cambió. Fijate cómo quedó.", 409); };
@@ -171,6 +180,7 @@ const seguir = async (b, yo) => { if (Number.isInteger(b.sig)) try { await propi
 const CADETE = {
   async ir(b, yo) {
     const l = (await leer()).o.filter((o) => o.cad === yo.c && VIVO.includes(o.st)), sigue = l.some((o) => o.st !== "pend");
+    if (!l.some((o) => o.id === b.id)) throw new Aviso("Ese pedido cambió. Fijate cómo quedó.", 409);
     // al salir se lleva todo lo que tiene; lo que le asignen después queda para la próxima salida
     for (const o of l) if (o.id !== b.id && (o.st !== "pend" || !sigue)) await propio(yo, o.id, (x) => { if (VIVO.includes(x.st)) { x.st = "pend"; x.sale = 1; } });
     await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; o.sale = 1; });
