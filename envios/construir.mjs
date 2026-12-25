@@ -8,7 +8,8 @@ mkdirSync(fn, { recursive: true });
 cpSync(join(aca, "public"), join(sale, "static"), { recursive: true });
 // cada versión lleva su propia marca, así el celular guarda los archivos y no los vuelve a bajar hasta que cambien
 const suma = createHash("sha256"); for (const f of readdirSync(join(aca, "public")).sort()) suma.update(readFileSync(join(aca, "public", f)));
-writeFileSync(join(sale, "static/index.html"), readFileSync(join(aca, "public/index.html"), "utf8").replaceAll("?v=0", "?v=" + suma.digest("hex").slice(0, 10)));
+const v = "?v=" + suma.digest("hex").slice(0, 10);
+for (const f of ["index.html", "sw.js"]) writeFileSync(join(sale, "static", f), readFileSync(join(aca, "public", f), "utf8").replaceAll("?v=0", v));
 cpSync(join(aca, "api/index.js"), join(fn, "index.js"));
 writeFileSync(join(fn, "package.json"), '{"type":"module"}');
 writeFileSync(join(fn, ".vc-config.json"), JSON.stringify({ runtime: "nodejs24.x", handler: "index.js", launcherType: "Nodejs", shouldAddHelpers: true, maxDuration: 15 }));

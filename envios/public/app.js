@@ -17,8 +17,64 @@ async function api(a, d = {}) {
   return j;
 }
 const red = (m) => { $("red").hidden = !m; $("red").textContent = m || ""; };
-function recibir(j, n) { if (n < turno) return; S = j; desfase = Date.now() - j.ahora; j.c.forEach((C, c) => { C.on = C.on && (j.ahora - (C.u || 0) < 9e5 || !!activo(c)); }); red(""); avisar(); pintar(); }
+
+// ---------- estado y acciones ----------
+// Cada toque se ve al instante: se anota en "faltan", se dibuja encima de lo último que dijo el servidor y se manda en orden.
+// Sin señal queda guardado en el celular y se manda solo cuando vuelve.
+let base = null, faltan = [], mandando = false, reintento;
+const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin lugar */ } };
+const lee = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const cajon = (yo) => "luto:faltan:" + yo.rol + yo.c;
+const anota = () => guarda(cajon(S.yo), faltan.length ? faltan : null);
+const otros = (id) => S.o.filter((x) => x.id !== id && x.cad === S.yo.c && vivo(x));
+const termina = (o, st, d) => { o.st = st; o.h = d.h; const s = by(d.sig); if (s && s.st === "pend" && s.sale) s.st = "camino"; };
+const EFECTO = {
+  ir(o, d) { const sigue = !!activo(S.yo.c); otros(o.id).forEach((x) => { if (x.st !== "pend" || !sigue) { x.st = "pend"; x.sale = 1; } }); o.st = "camino"; o.sale = 1; },
+  llegue(o) { if (o.st === "camino") o.st = "llego"; },
+  ok(o, d) { termina(o, "ok", d); },
+  no(o, d) { o.mot = d.t; termina(o, "no", d); },
+  reabrir(o) { otros(o.id).forEach((x) => { x.st = "pend"; }); o.st = "llego"; o.h = 0; o.mot = ""; },
+  obs(o, d) { if (!o.obs.some((x) => x.k === d.k)) o.obs.push({ t: d.t, h: d.h, k: d.k }); },
+  visto(o) { o.obs.forEach((x) => { x.v = 1; }); },
+  verif(o) { if (o.cob === 2) o.cob = 0; },
+  cerrar(o) { if (o.st === "no") o.cerr = true; },
+  asignar(o, d) { o.cad = d.cad; o.st = d.cad < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; delete o.sale; },
+  rinde(_, d) { S.o.forEach((x) => { if (x.cad === d.c && x.st === "ok" && x.cob === 1) x.rend = 1; }); },
+};
+function rehacer() { // lo que se ve = lo último del servidor + lo que todavía no se mandó
+  S = structuredClone(base);
+  S.c.forEach((C, c) => { C.on = C.on && (base.ahora - (C.u || 0) < (C.av ? 432e5 : 9e5) || !!activo(c)); });
+  for (const f of faltan) { const o = by(f.d.id); if (o || f.a === "rinde") EFECTO[f.a](o, f.d); }
+  pintar();
+}
+const nuevaClave = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+async function mandar() {
+  if (mandando || !S) return; mandando = true; clearTimeout(reintento);
+  while (faltan.length && S) {
+    const f = faltan[0];
+    try { const j = await api(f.a, f.d); faltan.shift(); if (S) { anota(); recibir(j, ++turno); } }
+    catch (e) {
+      if (!S) break;
+      if (e.red) { red(`Sin señal. ${faltan.length === 1 ? "Un cambio queda guardado y se manda solo" : faltan.length + " cambios quedan guardados y se mandan solos"}.`); reintento = setTimeout(mandar, 6000); break; }
+      faltan.shift(); anota(); ++turno;
+      try { recibir(await api("estado"), ++turno); } catch { rehacer(); }
+      const o = S && by(f.d.id); if (!(f.otra && o && { ir: "camino", llegue: "llego", ok: "ok", no: "no" }[f.a] === o.st)) toast(e.message); // si ya había llegado, no molesta
+    } finally { f.otra = true; }
+  }
+  mandando = false;
+}
+addEventListener("online", () => { mandar(); mirar(); });
+function recibir(j, n) {
+  if (n < turno) return;
+  base = j; desfase = Date.now() - j.ahora; guarda("luto:ultimo", { j, desfase, t: Date.now() });
+  if (!faltan.length || !reintento) red("");
+  rehacer(); avisar();
+}
 async function hacer(a, d, msg, deshacer) { // acción del usuario
+  if (EFECTO[a]) {
+    faltan.push({ a, d: { ...d, h: Date.now() - desfase, k: nuevaClave() } }); anota(); ++turno;
+    rehacer(); if (msg) toast(msg, deshacer); mandar(); return true;
+  }
   const n = ++turno;
   try { recibir(await api(a, d), n); if (msg) toast(msg, deshacer); return true; } catch (e) { toast(e.message); return false; }
 }
@@ -29,22 +85,29 @@ async function mirar() {
   try {
     const cad = S.yo.rol === "cadete", manda = cad && gps.on && (activo(S.yo.c) || Date.now() - gps.env > 6e4); // sin entregas en curso alcanza con una ubicación por minuto
     if (manda) gps.env = Date.now();
-    const j = manda ? await api("gps", { on: true, p: gps.pos }) : await api("estado");
+    const j = manda ? await api("gps", { on: true, p: gps.pos, av: avisos }) : await api("estado");
     if (n === turno) recibir(j, n);
     if (cad) await llegada();
-  } catch (e) { if (S) red(e.message + (e.red ? " Lo que ves puede estar desactualizado." : "")); }
+    if (faltan.length) mandar();
+  } catch (e) { if (S && !faltan.length) red(e.red ? `Sin conexión. Lo que ves es de las ${hora(base.ahora + desfase)}.` : e.message); }
   clearTimeout(reloj);
-  if (S) reloj = setTimeout(mirar, S.yo.rol === "local" ? 8000 : activo(S.yo.c) ? 12000 : 20000);
+  if (S) reloj = setTimeout(mirar, ritmo());
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { mirar(); if (gps.on) despierta(); } });
+// seguido cuando hay algo en la calle; tranquilo cuando no, porque los avisos despiertan la página
+function ritmo() {
+  if (S.yo.rol === "local") return S.c.some((_, c) => activo(c)) ? 5000 : avisos ? 15000 : 9000;
+  return activo(S.yo.c) ? 12000 : avisos ? 30000 : 20000;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { mirar(); despierta(); } });
 
 // ---------- ingreso ----------
-function fuera() { S = null; clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; tab = "pedidos"; hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
+function fuera() { S = base = null; faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; tab = "pedidos"; hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
 async function dentro(j) {
   $("login").hidden = true; $("todo").hidden = false; $("lp").value = "";
+  faltan = lee(cajon(j.yo)) || [];
   recibir(j, ++turno); // la lista aparece ya; el mapa se suma cuando termina de bajar
   if (j.yo.rol === "cadete") encender();
-  reloj = setTimeout(mirar, 3000);
+  reloj = setTimeout(mirar, 3000); mandar(); anotar();
   try { await mapear(); } catch { red("No se pudo cargar el mapa. Recargá la página."); }
 }
 function mapear() {
@@ -59,16 +122,18 @@ $("login").addEventListener("submit", async (e) => {
   try { await dentro(await api("entrar", { u: $("lu").value, p: $("lp").value })); } catch (x) { $("le").textContent = x.message; }
   $("lb").disabled = false;
 });
-$("salir").addEventListener("click", async () => { if (gps.on) await hacer("gps", { on: false }); try { await api("salir"); } catch { /* igual sale */ } fuera(); });
+$("salir").addEventListener("click", async () => { if (faltan.length) { mandar(); return toast("Hay cambios sin mandar. Esperá a tener señal para salir."); } await borrarAvisos(); if (gps.on) await hacer("gps", { on: false }); try { await api("salir"); } catch { /* igual sale */ } fuera(); });
 
 // ---------- GPS del cadete ----------
 const aXY = (c) => ({ x: Math.round((c.longitude - M.lon) * M.kx), y: Math.round((M.lat - c.latitude) * M.ky) });
-async function despierta() { try { lock = await navigator.wakeLock.request("screen"); } catch { lock = null; } }
+async function despierta() { // la pantalla queda prendida solo si hace falta
+  const quiere = gps.on && !!S && (!avisos || !!activo(S.yo.c)); if (!quiere) { if (lock) lock.release().catch(() => {}); lock = null; return; }
+  if (lock && !lock.released) return; try { lock = await navigator.wakeLock.request("screen"); } catch { lock = null; } }
 function encender() {
   if (gps.on) return;
   if (!navigator.geolocation) { toast("Este navegador no tiene GPS."); return; }
   gps = { on: true, id: null, pos: null, err: "", env: 0 }; despierta();
-  gps.id = navigator.geolocation.watchPosition((p) => { const nuevo = !gps.pos; gps.err = ""; gps.pos = { ...aXY(p.coords), prec: p.coords.accuracy }; if (nuevo) { gps.env = 0; mirar(); } else pintar(); },
+  gps.id = navigator.geolocation.watchPosition((p) => { const nuevo = !gps.pos; gps.err = ""; gps.pos = { ...aXY(p.coords), prec: p.coords.accuracy }; if (nuevo) { gps.env = 0; mirar(); } if (!gps.vio || Math.hypot(gps.pos.x - gps.vio.x, gps.pos.y - gps.vio.y) > 12) { gps.vio = gps.pos; pintar(); llegada(); } },
     (e) => { gps.err = e.code === 1 ? "No diste permiso de ubicación. Activalo en los ajustes del navegador." : "Buscando señal de GPS…"; pintar(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 function apagar() { if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps = { on: false, id: null, pos: null, err: "" }; if (lock) lock.release().catch(() => {}); lock = null; }
@@ -76,13 +141,39 @@ let auto = 0;
 async function llegada() { const o = S && S.o.find((x) => x.st === "camino"), p = gps.pos; if (!o || !p || p.prec > 100 || auto === o.id) return; if (Math.hypot(p.x - o.x, p.y - o.y) < CERCA) { auto = o.id; await hacer("llegue", { id: o.id }); } }
 
 // ---------- avisos ----------
-function suena() { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* nada */ } try { audio && [0, .25].forEach((t) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .2; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch { /* nada */ } }
+function suena() { try { navigator.vibrate && navigator.userActivation?.hasBeenActive && navigator.vibrate([200, 100, 200]); } catch { /* nada */ } try { audio && [0, .25].forEach((t) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .2; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch { /* nada */ } }
 const alertas = () => S.o.flatMap((o) => o.obs.filter((x) => !x.v).map((x) => ({ o, ...x }))).sort((a, b) => b.h - a.h);
 function avisar() {
   const k = S.yo.rol === "local" ? alertas().map((a) => "a" + a.o.id + "-" + a.h).concat(S.o.filter((o) => o.st === "no" && !o.cerr).map((o) => "n" + o.id + "-" + o.h)) : S.o.filter(vivo).map((o) => "p" + o.id);
-  if (vistos && k.some((x) => !vistos.has(x))) { suena(); if (S.yo.rol === "cadete") toast("Te llegó un pedido nuevo"); }
+  if (vistos && k.some((x) => !vistos.has(x)) && !document.hidden) { suena(); if (S.yo.rol === "cadete") toast("Te llegó un pedido nuevo"); }
   vistos = new Set([...(vistos || []), ...k]);
 }
+
+// Notificaciones: llegan aunque la página esté cerrada o el celular bloqueado
+let avisos = false, reg = null;
+const puede = () => reg && "PushManager" in window && "Notification" in window && base && base.av;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; anotar(); if (S) pintar(); }).catch(() => {});
+  navigator.serviceWorker.addEventListener("message", () => mirar());
+  let habia = !!navigator.serviceWorker.controller, cambio = false; // versión nueva: se aplica cuando nadie la está mirando
+  navigator.serviceWorker.addEventListener("controllerchange", () => { cambio = habia; habia = true; });
+  let miro = Date.now();
+  document.addEventListener("visibilitychange", () => { if (document.hidden ? cambio && !document.querySelector("dialog[open]") : false) location.reload(); else if (!document.hidden && reg && Date.now() - miro > 18e5) { miro = Date.now(); reg.update().catch(() => {}); } });
+}
+async function anotar(pedir) {
+  if (!puede() || !S) return;
+  try {
+    const p = pedir ? await Notification.requestPermission() : Notification.permission;
+    if (p !== "granted") { if (pedir) { toast("Los avisos quedaron apagados."); pintar(); } return; }
+    const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base.av });
+    await api("avisos", { sub: s.toJSON() }); avisos = true; gps.env = 0; if (pedir) toast("Avisos activados"); despierta(); pintar();
+  } catch (e) { if (pedir) toast(e.red ? e.message : "Este navegador no permite avisos."); }
+}
+async function borrarAvisos() {
+  try { const s = reg && await reg.pushManager?.getSubscription(); if (s) { await api("avisos", { sub: s.toJSON(), quitar: true }); await s.unsubscribe(); } } catch { /* igual sale */ }
+  avisos = false;
+}
+const invita = () => puede() && Notification.permission === "default" ? `<div class="inv">${I("cam")}<span>${S.yo.rol === "local" ? "Enterate de los problemas" : "Enterate de cada pedido"} aunque tengas el celular bloqueado.</span>${B("avisos", 0, "Activar", "p")}</div>` : "";
 
 // ---------- pedidos ----------
 const by = (i) => S.o.find((o) => o.id === +i), vivo = (o) => ["pend", "camino", "llego"].includes(o.st);
@@ -111,14 +202,15 @@ const wa = (o, q, t) => { const d = telefono(o); return d ? `<a class="btn" targ
 const I = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const linea = (o) => esc(o.items.replace(/\n/g, ", "));
 const cobro = (o) => o.cob === 1 ? $$(o.total) : o.cob === 2 ? '<em class="ojo">Transferencia</em>' : "Pagado";
+const hace = (o) => { const m = Math.floor((Date.now() - desfase - o.t) / 6e4); return m < 1 ? "" : m < 60 ? `, hace ${m} min` : `, hace ${Math.floor(m / 60)} h ${m % 60} min`; };
 const corto = (t) => Math.max(1, Math.round(t / 60)) + " min";
 const efectivo = (c) => S.o.filter((o) => o.cad === c && o.st === "ok" && o.cob === 1 && !o.rend).reduce((s, o) => s + o.total, 0);
 const vacio = (i, t, s) => `<div class="empty">${I(i)}<b>${t}</b><span>${s}</span></div>`;
 function estado(o) { // en qué anda el pedido, en pocas palabras
   const C = S.c[o.cad], q = o.cad >= 0 && S.yo.rol === "local" ? "Cadete " + (o.cad + 1) : "";
   if (o.st === "ok" || o.st === "no") return `${EST[o.st]} ${hora(o.h)}${q ? ", " + q.toLowerCase() : ""}`;
-  if (o.st === "sin") return "Sin cadete";
-  const e = (o.st === "llego" ? "en el domicilio" : o.st === "camino" ? C.on && C.t && mapa ? "llega en " + corto(falta(o.cad, o)) : "en camino" : activo(o.cad) ? "va después" : "por salir");
+  if (o.st === "sin") return "Sin cadete" + hace(o);
+  const e = (o.st === "llego" ? "en el domicilio" : o.st === "camino" ? C.on && C.t && mapa ? "llega en " + corto(falta(o.cad, o)) : "en camino" : activo(o.cad) ? "va después" : "por salir" + (q ? hace(o) : ""));
   return q ? q + ": " + e : e[0].toUpperCase() + e.slice(1);
 }
 const PASO = { sin: 0, pend: 1, camino: 2, llego: 3 };
@@ -131,11 +223,11 @@ const sinCad = () => S.o.filter((o) => o.st === "sin"), fallidos = () => S.o.fil
 const L_ = {
   pedidos() {
     const si = sinCad(), en = S.c.flatMap((_, c) => cola(c).map((o, i) => [o, i + 1]));
-    let h = alertas().map((a) => `<div class="al"><p><b>${a.o.cad >= 0 ? "Cadete " + (a.o.cad + 1) + ": " : ""}${esc(a.t)}</b><br>${esc(dir(a.o))}, ${hora(a.h)}</p>${B("visto", a.o.id, "Visto")}</div>`).join("");
+    let h = invita() + alertas().map((a) => `<div class="al"><p><b>${a.o.cad >= 0 ? "Cadete " + (a.o.cad + 1) + ": " : ""}${esc(a.t)}</b><br>${esc(dir(a.o))}, ${hora(a.h)}</p>${B("visto", a.o.id, "Visto")}</div>`).join("");
     h += fallidos().map((o) => `<div class="al"><p><b>No se entregó: ${esc(o.mot)}</b><br>${esc(dir(o))}</p><div class="row">${B("asignar", o.id, "Mandar de nuevo")}${B("cerrar", o.id, "Dejar cancelado")}</div></div>`).join("");
     if (si.length) h += `<h2>Sin cadete</h2>` + si.map((o) => `<div class="con">${ped(o)}${B("asignar", o.id, "Asignar cadete", "p")}</div>`).join("");
     if (en.length) h += `<h2>En reparto<small>${en.length}</small></h2>` + en.map(([o, n]) => ped(o, n)).join("");
-    return h || vacio("bolsa", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
+    return si.length + en.length ? h : h + vacio("bolsa", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
   },
   mapa: () => `<div class="hoja tres3">${S.c.map((C, c) => { const a = activo(c), l = cola(c); return `<button type="button" data-t="cadetes" style="--c:${C.on ? COL[c] : "var(--mut)"}"><b><i></i>Cadete ${c + 1}</b><small>${a ? a.st === "llego" ? "en domicilio" : C.on && C.t ? "llega en " + corto(falta(c, a)) : "en camino" : l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : C.on ? "libre" : "sin conectar"}</small></button>`; }).join("")}</div>`,
   cadetes: () => S.c.map((C, c) => {
@@ -154,9 +246,9 @@ const gpsMal = () => gps.err ? `<p class="msg">${esc(gps.err)}</p>` : "";
 const C_ = {
   pedidos() {
     const c = S.yo.c, l = cola(c), o = l[0], plata = efectivo(c);
-    if (!o) return gpsMal() + (plata ? vacio("ok", "Terminaste", `Volvé al local y entregá ${$$(plata)}.`) : vacio("moto", "No tenés pedidos", "Cuando llegue uno, suena.")) + '<p class="nota">El local ve dónde estás mientras tengas esta página abierta.</p>';
+    if (!o) return invita() + gpsMal() + (plata ? vacio("ok", "Terminaste", `Volvé al local y entregá ${$$(plata)}.`) : vacio("moto", "No tenés pedidos", "Cuando llegue uno, suena.")) + '<p class="nota">El local ve dónde estás mientras tengas esta página abierta.</p>';
     const va = o.st !== "pend", tel = o.tel && o.tel.replace(/[^\d+]/g, ""), d = telefono(o);
-    return gpsMal() + `<div class="caj big" style="--c:${COL[c]}"><span class="es">${o.st === "llego" ? "Llegaste" : va ? "Vas para acá" + (gps.pos && mapa ? ", " + corto(falta(c, o)) : "") : "Próxima entrega"}</span><b class="di">${esc(dir(o))}</b>${sub(o)}` +
+    return invita() + gpsMal() + `<div class="caj big" data-k="${o.id}" style="--c:${COL[c]}"><span class="es">${o.st === "llego" ? "Llegaste" : va ? "Vas para acá" + (gps.pos && mapa ? ", " + corto(falta(c, o)) : "") : "Próxima entrega"}</span><b class="di">${esc(dir(o))}</b>${sub(o)}` +
       `<div class="acs">${mapa ? `<a target="_blank" rel="noopener" href="${irA(o)}">${I("ir")}Cómo llegar</a>` : ""}${tel ? `<a href="tel:${esc(tel)}">${I("tel")}Llamar</a>` : ""}${d ? `<a target="_blank" rel="noopener" href="https://wa.me/${d}">${I("msj")}WhatsApp</a>` : ""}</div>` +
       `<div class="it">${items(o)}</div><div class="pg">${pago(o)}${o.cob === 2 ? ", preguntá al local antes de entregar" : ""}</div>${obs(o)}${boton(o, l.length)}${va ? `<div class="row">${B("obs", o.id, "Observación")}${B("no", o.id, "Cancelado")}</div>` : ""}</div>` +
       (l.length > 1 ? `<h2>Después<small>${l.length - 1}</small></h2>${l.slice(1).map((x, i) => `<div class="con">${ped(x, i + 2)}${B("ir", x.id, "Ir primero a este")}</div>`).join("")}` : "");
@@ -179,14 +271,28 @@ function enMapa() {
   const P = [LOC()], R = [];
   if (S.yo.rol === "local") {
     S.o.filter((o) => o.st === "sin").forEach((o) => P.push({ id: o.id, x: o.x, y: o.y, c: "#666", t: "" }));
-    S.c.forEach((C, c) => { const a = activo(c); cola(c).forEach((o, i) => P.push({ id: o.id, x: o.x, y: o.y, c: COL[c], t: i + 1 })); if (C.on && C.t) { if (a && a.st === "camino") R.push({ c: COL[c], p: ruta(C, a) }); P.push({ x: C.x, y: C.y, c: Date.now() - desfase - C.t > 9e4 ? "#777" : COL[c], t: "C" + (c + 1), moto: true }); } });
+    S.c.forEach((C, c) => { const a = activo(c); cola(c).forEach((o, i) => P.push({ id: o.id, x: o.x, y: o.y, c: COL[c], t: i + 1 })); if (C.on && C.t) { if (a && a.st === "camino") R.push({ c: COL[c], p: ruta(C, a) }); P.push({ x: C.x, y: C.y, c: Date.now() - desfase - C.t > 9e4 ? "#777" : COL[c], t: "C" + (c + 1), moto: true, k: "c" + c }); } });
   } else {
     const c = S.yo.c, l = cola(c); l.slice().reverse().forEach((o) => { const i = l.indexOf(o); P.push({ id: o.id, x: o.x, y: o.y, c: COL[c], t: i + 1, big: !i }); });
-    if (gps.on && gps.pos) { if (l[0] && l[0].st !== "llego") R.push({ c: COL[c], p: ruta(gps.pos, l[0]) }); P.push({ ...gps.pos, c: COL[c], t: "Yo", moto: true }); }
+    if (gps.on && gps.pos) { if (l[0] && l[0].st !== "llego") R.push({ c: COL[c], p: ruta(gps.pos, l[0]) }); P.push({ ...gps.pos, c: COL[c], t: "Yo", moto: true, k: "yo" }); }
   }
   mapa.pins = P; mapa.routes = R; mapa.pie = $("main").classList.contains("lleno") ? $("app").offsetHeight + 90 : 0; $("mapa").style.setProperty("--pie", mapa.pie + "px");
   const k = S.o.map((o) => o.id + o.st + o.cad).join() + S.c.map((C) => C.on && !!C.t) + !!gps.pos + tab; // sólo reencuadra si cambió algo importante
   if (k !== firmaPins) { firmaPins = k; mapa.fit(); } else mapa.draw();
+  deslizar(P);
+}
+const quieto = matchMedia("(prefers-reduced-motion:reduce)"), visto = {};
+function deslizar(P) { // los cadetes se mueven por el mapa en vez de saltar
+  const t0 = performance.now(), mov = P.filter((p) => p.k).map((p) => { const de = visto[p.k] || p, a = { x: p.x, y: p.y }, d = Math.hypot(de.x - a.x, de.y - a.y); return d > 2 && d < 3000 && !quieto.matches ? { p, de: { x: de.x, y: de.y }, a } : (visto[p.k] = a, null); }).filter(Boolean);
+  if (!mov.length) return;
+  const paso = (t) => { if (mapa.pins !== P) return; const f = Math.min(1, Math.max(0, (t - t0) / 900)), s = f * f * (3 - 2 * f); for (const m of mov) { m.p.x = m.de.x + (m.a.x - m.de.x) * s; m.p.y = m.de.y + (m.a.y - m.de.y) * s; visto[m.p.k] = { x: m.p.x, y: m.p.y }; } mapa.draw(); if (f < 1) requestAnimationFrame(paso); };
+  paso(t0);
+}
+// las tarjetas nuevas entran y las que cambian de lugar se corren; nunca frena los toques
+const claves = () => new Map([...$("app").children].map((e) => [e.dataset.k || e.dataset.id || e.querySelector("[data-id]")?.dataset.id, e]).filter((x) => x[0] > 0));
+function animar(antes) {
+  if (quieto.matches) return;
+  for (const [k, e] of claves()) { const y = antes.get(k), d = y === undefined ? 0 : y - e.offsetTop; if (y === undefined) e.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); else if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 260, easing: "ease-out" }); }
 }
 const ancho = matchMedia("(min-width:900px)"); ancho.addEventListener("change", () => S && pintar());
 const BARRA = { local: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], 0, ["cadetes", "moto", "Cadetes"], ["fin", "ok", "Terminados"]], cadete: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], ["fin", "ok", "Hechos"]] };
@@ -199,11 +305,12 @@ function pintar() {
   if (nav !== barra) { const f = $("barra").contains(document.activeElement) && document.activeElement.dataset.t; barra = nav; $("barra").innerHTML = nav; if (f) $("barra").querySelector(`[data-t="${f}"]`)?.focus(); }
   const h = (L ? L_ : C_)[tab]();
   $("mapa").hidden = !mapa || !(dos || tab === "mapa");
-  if (h !== dibujo && document.activeElement?.id !== "fecha") { const v = $("fecha")?.value, f = $("app").contains(document.activeElement) && document.activeElement.dataset, q = f && f.a ? `[data-a="${f.a}"][data-id="${f.id}"]` : ""; dibujo = h; $("app").innerHTML = h; if (v && $("fecha")) $("fecha").value = v; if (q) $("app").querySelector(q)?.focus({ preventScroll: true }); }
+  if (h !== dibujo && document.activeElement?.id !== "fecha") { const v = $("fecha")?.value, f = $("app").contains(document.activeElement) && document.activeElement.dataset, q = f && f.a ? `[data-a="${f.a}"][data-id="${f.id}"]` : ""; const antes = new Map([...claves()].map(([k, e]) => [k, e.offsetTop])), misma = dibujo && pantalla === tab; dibujo = h; pantalla = tab; $("app").innerHTML = h; if (misma) animar(antes); if (v && $("fecha")) $("fecha").value = v; if (q) $("app").querySelector(q)?.focus({ preventScroll: true }); }
   if (!$("mapa").hidden) enMapa();
+  despierta();
 }
-const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); tab = t; pintar(); scrollTo(0, 0); };
-let volver = null;
+const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); tab = t; pintar(); scrollTo(0, 0); if (!quieto.matches) $("app").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 170, easing: "ease-out" }); };
+let pantalla = "", volver = null;
 function toast(m, d) { clearTimeout(timer); volver = d || null; $("toast").hidden = false; $("toast").firstElementChild.textContent = m; $("undo").hidden = !d; timer = setTimeout(() => { $("toast").hidden = true; }, d ? 9000 : 5000); }
 $("undo").addEventListener("click", () => { const v = volver; $("toast").hidden = true; if (v) hacer(v[0], v[1], "Deshecho"); });
 let ocupado = false;
@@ -211,7 +318,7 @@ async function tocar(b) {
   if (!S || ocupado) return;
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
-  if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
+  if (a === "avisos") return anotar(true); if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
   if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
@@ -237,7 +344,7 @@ function asignar(o) {
 function motivo(o, no) {
   const L = no ? ["No atiende nadie", "Dirección equivocada", "No quiso el pedido", "No tenía la plata"] : ["No contesta, estoy esperando", "Falta un producto", "Producto equivocado o roto", "Pagó de otra forma"];
   $("d2t").textContent = no ? "¿Por qué se cancela?" : "¿Qué pasó?"; $("d2b").innerHTML = `<div class="asi">${L.map((t) => `<button type="button" data-m="${t}">${t}</button>`).join("")}</div><label>Otra cosa<textarea id="mx" rows="2" maxlength="300"></textarea></label><button type="button" class="p" data-m="" style="width:100%;margin-bottom:8px">Enviar</button>`;
-  $("d2b").onclick = async (e) => { const b = e.target.closest("[data-m]"); if (!b) return; const t = b.dataset.m || $("mx").value.trim(); if (!t) return $("mx").focus(); if (await hacer(no ? "no" : "obs", { id: o.id, t, sig: no ? siguiente(o.id) : undefined }, no ? "Cancelado" : "Enviado al local", no ? ["reabrir", { id: o.id }] : null)) $("d2").close(); }; $("d2").showModal();
+  $("d2b").onclick = async (e) => { const b = e.target.closest("[data-m]"); if (!b) return; const t = b.dataset.m || $("mx").value.trim(); if (!t) return $("mx").focus(); if (await hacer(no ? "no" : "obs", { id: o.id, t, sig: no ? siguiente(o.id) : undefined }, no ? "Cancelado" : "Observación anotada", no ? ["reabrir", { id: o.id }] : null)) $("d2").close(); }; $("d2").showModal();
 }
 $("d2x").addEventListener("click", () => $("d2").close());
 
@@ -278,9 +385,9 @@ function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue 
   llenar({ ...r, cob: r.pago === "" ? "" : +r.pago }); ubica(); $("pega").hidden = true; mostrar(false);
   const f = Object.values(falla).map((x) => x()).filter(Boolean); $("av").textContent = [r.retiro ? "Este pedido es para retirar en el local." : "", ...f].filter(Boolean).join(" "); $("av").hidden = !$("av").textContent;
 }
-let leido = "";
+let leido = "", claveNueva = "";
 function abrir(o, t) {
-  leido = "";
+  leido = ""; claveNueva = nuevaClave();
   ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom || o.tel);
   $("dt").textContent = o ? "Editar pedido" : "Pedido nuevo"; $("pega").hidden = !!o; $("fd").hidden = !o; $("fd").textContent = "Borrar";
   pagar(""); if (o) llenar(o);
@@ -297,8 +404,14 @@ $("form").addEventListener("submit", async (e) => {
   for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; $(k).hidden = false; return; } }
   $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, ...pt };
   $("fg").disabled = true; const n = ++turno;
-  try { recibir(await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel }), n); $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
+  try { recibir(await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }), n); $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;
 });
-(async () => { mapear().catch(() => {}); try { await dentro(await api("estado")); } catch (e) { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } })();
+(async () => {
+  mapear().catch(() => {});
+  const u = lee("luto:ultimo"); // abre con lo último que se vio y se actualiza enseguida
+  if (u && Date.now() - u.t < 432e5) { base = u.j; desfase = u.desfase; faltan = lee(cajon(base.yo)) || []; $("todo").hidden = false; rehacer(); vistos = new Set(); avisar(); }
+  try { const j = await api("estado"); await dentro(j); }
+  catch (e) { if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } }
+})();
 }

@@ -1,6 +1,6 @@
 // API de Luto Envíos. Un solo punto de entrada: POST /api con {a: acción, ...}.
-// Variables: USUARIOS (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) y las de Upstash Redis.
-import { scryptSync, timingSafeEqual, createHmac, createHash } from "node:crypto";
+// Variables: USUARIOS (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) AVISOS (claves de las notificaciones) y las de Upstash Redis.
+import { scryptSync, timingSafeEqual, createHmac, createHash, createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, sign } from "node:crypto";
 
 const DIAS_SESION = 30, HORAS_VISIBLE = 12, DIAS_HISTORIAL = 90, MAX_POR_CADETE = 5, CADETES = 3;
 const VIVO = ["pend", "camino", "llego"];
@@ -74,6 +74,53 @@ async function entrar(req, res, b) {
   return { rol: u.rol, c: u.c ?? -1 };
 }
 
+// ---------- Avisos al celular (Web Push, RFC 8291 y 8292) ----------
+const CLAVES = JSON.parse(process.env.AVISOS || "null"), SITIO = "https://luto-envios.vercel.app"; // {pub, priv} en base64url
+const DESTINO = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[\w-]+\.notify\.windows\.com)\//;
+export function cifrar(texto, p256dh, auth, fijo = {}) {
+  const ec = createECDH("prime256v1"); if (fijo.priv) ec.setPrivateKey(fijo.priv); else ec.generateKeys();
+  const mia = ec.getPublicKey(), suya = Buffer.from(p256dh, "base64url"), sal = fijo.sal || randomBytes(16);
+  const llave = (clave, s, info, n) => Buffer.from(hkdfSync("sha256", clave, s, info, n));
+  const ikm = llave(ec.computeSecret(suya), Buffer.from(auth, "base64url"), Buffer.concat([Buffer.from("WebPush: info\0"), suya, mia]), 32);
+  const c = createCipheriv("aes-128-gcm", llave(ikm, sal, "Content-Encoding: aes128gcm\0", 16), llave(ikm, sal, "Content-Encoding: nonce\0", 12));
+  return Buffer.concat([sal, Buffer.from([0, 0, 16, 0, mia.length]), mia, c.update(texto + "\x02"), c.final(), c.getAuthTag()]);
+}
+export function permiso(destino, claves = CLAVES) {
+  const pub = Buffer.from(claves.pub, "base64url"), b = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+  const k = createPrivateKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: pub.subarray(1, 33).toString("base64url"), y: pub.subarray(33).toString("base64url"), d: claves.priv } });
+  const t = b({ typ: "JWT", alg: "ES256" }) + "." + b({ aud: new URL(destino).origin, exp: Math.floor(Date.now() / 1000) + 36000, sub: SITIO });
+  return `vapid t=${t}.${sign("sha256", Buffer.from(t), { key: k, dsaEncoding: "ieee-p1363" }).toString("base64url")}, k=${claves.pub}`;
+}
+const buzon = (c) => "luto:avisos:" + (c < 0 ? "local" : c);
+async function notificar({ para, t, b }) { // si falla no afecta al pedido
+  try {
+    const [h] = await redis(["HGETALL", buzon(para)]), l = Array.isArray(h) ? h : Object.entries(h || {}).flat(), muertos = [];
+    await Promise.all(l.map(async (x, i) => {
+      if (i % 2) return; const s = JSON.parse(l[i + 1]);
+      const r = await fetch(s.e, { method: "POST", signal: AbortSignal.timeout(4000), headers: { Authorization: permiso(s.e), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "3600", Urgency: "high" }, body: cifrar(JSON.stringify({ t, b }), s.k, s.a) }).catch(() => null);
+      if (r && (r.status === 404 || r.status === 410)) muertos.push(x);
+    }));
+    if (muertos.length) await redis(["HDEL", buzon(para), ...muertos]);
+  } catch (e) { console.error("aviso", e.message); }
+}
+const campoDe = (e) => createHash("sha256").update(e).digest("hex").slice(0, 16);
+async function suscribir(b, yo) {
+  const s = b.sub || {}, e = String(s.endpoint || "");
+  if (e.length > 1000 || !DESTINO.test(e)) throw new Aviso("Este navegador no permite avisos.");
+  if (b.quitar) { await redis(["HDEL", buzon(yo.c), campoDe(e)]); return; }
+  const k = String(s.keys?.p256dh || ""), a = String(s.keys?.auth || "");
+  if (Buffer.from(k, "base64url").length !== 65 || Buffer.from(a, "base64url").length !== 16) throw new Aviso("Este navegador no permite avisos.");
+  const [n] = await redis(["HLEN", buzon(yo.c)]); if (n >= 8) await redis(["DEL", buzon(yo.c)]); // quedaron celulares viejos: se vuelven a anotar solos al abrir
+  await redis(["HSET", buzon(yo.c), campoDe(e), JSON.stringify({ e, k, a })], ["EXPIRE", buzon(yo.c), String(60 * 86400)]);
+}
+const lugarDe = (o) => o.calle + (o.alt ? " " + o.alt : "") + (o.esq ? " y " + o.esq : "");
+function aviso(a, o, yo) { // a quién hay que avisarle de cada acción
+  if (!o) return null;
+  if (yo.rol === "cadete") return a === "obs" || a === "no" ? { para: -1, t: `Cadete ${yo.c + 1}: ` + (a === "no" ? "no se entregó, " + o.mot : o.obs.at(-1).t), b: lugarDe(o) } : null;
+  const t = { crear: "Te llegó un pedido", asignar: "Te llegó un pedido", editar: "Cambió un pedido", verif: "Transferencia recibida", borrar: "Se borró un pedido" }[a];
+  return t && o.cad >= 0 && VIVO.includes(o.st) ? { para: o.cad, t, b: lugarDe(o) } : null;
+}
+
 // ---------- Datos ----------
 const txt = (v, n) => String(v ?? "").trim().slice(0, n);
 const num = (v, max) => { const n = Math.round(+v); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; };
@@ -91,6 +138,7 @@ async function lugar(c, sin) {
   if (c >= 0 && (await leer()).o.filter((o) => o.cad === c && VIVO.includes(o.st) && o.id !== sin).length >= MAX_POR_CADETE) throw new Aviso(`Ese cadete ya tiene ${MAX_POR_CADETE} pedidos.`, 409);
 }
 const poner = (o, c) => { o.cad = c; o.st = c < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; delete o.sale; };
+const cuando = (b) => { const n = +b.h, a = Date.now(); return n > a - 432e5 && n <= a ? Math.round(n) : a; }; // la hora del toque, aunque haya llegado más tarde
 const hoy = (t) => new Date(t - 3 * 36e5).toISOString().slice(0, 10); // fecha en Argentina
 async function archivar(e) { // lo terminado hace rato pasa al historial, así la pantalla sigue liviana
   const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
@@ -102,13 +150,15 @@ async function archivar(e) { // lo terminado hace rato pasa al historial, así l
 const LOCAL = {
   async crear(b) {
     const d = pedido(b.o), c = b.cad ?? -1; await lugar(c);
+    if (b.k) { const [ok] = await redis(["SET", "luto:k:" + txt(b.k, 40), "1", "NX", "EX", "86400"]); if (!ok) return; } // reintento de uno que ya entró
     const [id] = await redis(["HINCRBY", K, "n", "1"]);
     const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
     await redis(["HSET", K, "o:" + id, JSON.stringify(o)]);
+    return o;
   },
   editar: (b) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; Object.assign(o, d); }); },
   borrar: (b) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }),
-  async asignar(b) { await lugar(b.cad, b.id); await cambiar(b.id, (o) => { if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
+  async asignar(b) { await lugar(b.cad, b.id); return cambiar(b.id, (o) => { if (o.st === "pend" && o.cad === b.cad) return; if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
   verif: (b) => cambiar(b.id, (o) => { if (o.cob === 2) o.cob = 0; }),
   cerrar: (b) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }),
   visto: (b) => cambiar(b.id, (o) => { o.obs.forEach((x) => { x.v = 1; }); }),
@@ -126,23 +176,23 @@ const CADETE = {
     await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; o.sale = 1; });
   },
   llegue: (b, yo) => propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "llego"; }),
-  async ok(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "ok"; o.h = Date.now(); }); await seguir(b, yo); },
-  async no(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = Date.now(); }); await seguir(b, yo); },
+  async ok(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "ok"; o.h = cuando(b); }); await seguir(b, yo); },
+  async no(b, yo) { const r = await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = cuando(b); }); await seguir(b, yo); return r; },
   async reabrir(b, yo) {
     await propio(yo, b.id, (o) => { debe(o, "ok", "no"); if (o.rend || o.cerr) throw new Aviso("El local ya lo cerró.", 409); o.st = "llego"; o.h = 0; o.mot = ""; });
     for (const o of (await leer()).o) if (o.cad === yo.c && o.id !== b.id && ["camino", "llego"].includes(o.st)) await propio(yo, o.id, (x) => { if (VIVO.includes(x.st)) x.st = "pend"; });
   },
-  obs: (b, yo) => propio(yo, b.id, (o) => { const t = txt(b.t, 300); if (!t) throw new Aviso("Escribí la observación."); if (o.obs.length > 30) throw new Aviso("Ese pedido ya tiene muchas observaciones."); o.obs.push({ t, h: Date.now() }); }),
+  obs: (b, yo) => propio(yo, b.id, (o) => { const t = txt(b.t, 300); if (!t) throw new Aviso("Escribí la observación."); if (b.k && o.obs.some((x) => x.k === b.k)) return; if (o.obs.length > 30) throw new Aviso("Ese pedido ya tiene muchas observaciones."); o.obs.push({ t, h: cuando(b), ...(b.k ? { k: txt(b.k, 40) } : {}) }); }),
   async gps(b, yo) {
     const p = b.p, bien = p && Number.isFinite(+p.x) && Number.isFinite(+p.y) && Math.abs(p.x) < 1e6 && Math.abs(p.y) < 1e6;
-    const c = { on: !!b.on, u: Date.now(), ...(bien ? { x: Math.round(p.x), y: Math.round(p.y), t: Date.now() } : {}) };
+    const c = { on: !!b.on, u: Date.now(), ...(b.av ? { av: 1 } : {}), ...(bien ? { x: Math.round(p.x), y: Math.round(p.y), t: Date.now() } : {}) };
     if (!bien) { const [v] = await redis(["HGET", K, "c:" + yo.c]); if (v) { const { x, y, t } = JSON.parse(v); if (t) Object.assign(c, { x, y, t }); } }
     await redis(["HSET", K, "c:" + yo.c, JSON.stringify(c)]);
   },
 };
 function vista(e, yo) {
-  if (yo.rol === "local") return { yo, ahora: Date.now(), o: e.o, c: e.c };
-  return { yo, ahora: Date.now(), o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
+  if (yo.rol === "local") return { yo, ahora: Date.now(), av: CLAVES?.pub, o: e.o, c: e.c };
+  return { yo, ahora: Date.now(), av: CLAVES?.pub, o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
 }
 
 export default async function handler(req, res) {
@@ -162,8 +212,14 @@ export default async function handler(req, res) {
       const [h] = await redis(["HGETALL", "luto:dia:" + b.d]), p = Array.isArray(h) ? h.filter((_, i) => i % 2) : Object.values(h || {});
       return res.status(200).json({ o: p.map((x) => JSON.parse(x)) });
     }
-    if (a !== "estado") { const A = yo.rol === "local" ? LOCAL : CADETE; if (!Object.hasOwn(A, a)) throw new Aviso("No permitido.", 403); await A[a](b, yo); }
+    let av = null;
+    if (a === "avisos") await suscribir(b, yo);
+    else if (a !== "estado") { const A = yo.rol === "local" ? LOCAL : CADETE; if (!Object.hasOwn(A, a)) throw new Aviso("No permitido.", 403); av = CLAVES && aviso(a, await A[a](b, yo), yo); }
     let e = await leer(); if (yo.rol === "local" && a === "estado") e = await archivar(e);
+    if (av) { // se manda después de responder, para no demorar la pantalla
+      const p = notificar(av), seguirVivo = globalThis[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil;
+      if (seguirVivo) seguirVivo(p); else await p;
+    }
     return res.status(200).json(vista(e, yo));
   } catch (err) {
     if (!(err instanceof Aviso)) console.error(err);
