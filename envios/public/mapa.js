@@ -63,7 +63,7 @@ class Mapa{
  zoom(f,x,y){this.want=null;const a=this.inv(x,y);this.v.s=Math.min(1.6,Math.max(.03,this.v.s*f));const b=this.inv(x,y);this.v.x+=a[0]-b[0];this.v.y+=a[1]-b[1]}
  fit(p){p=p||[...this.pins.map(q=>[q.x,q.y]),...this.routes.flatMap(r=>r.p)];if(!p.length)p=[[-1500,-1500],[800,1500]];this.want=p;if(!this.w)return;
   let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const[x,y]of p){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}
-  this.v={x:(a+c)/2,y:(b+d)/2,s:Math.min(.6,(this.w-125)/Math.max(1,c-a),(this.h-90)/Math.max(1,d-b))};this.v.y-=12/this.v.s;this.v.x+=27/this.v.s;this.draw()}
+  this.v={x:(a+c)/2,y:(b+d)/2,s:Math.min(.6,(this.w-125)/Math.max(1,c-a),Math.max(60,this.h-90-(this.pie||0))/Math.max(1,d-b))};this.v.y+=((this.pie||0)/2-12)/this.v.s;this.v.x+=27/this.v.s;this.draw()}
  center(x,y,s=.55){this.want=null;this.v={x,y,s};this.draw()}
  draw(){if(!this.q){this.q=true;requestAnimationFrame(()=>{this.q=false;this.paint()})}}
  paint(){
