@@ -27,10 +27,11 @@ const Calles={
   const r={T,P,K,L};if(this.memo.size>80)this.memo.clear();this.memo.set(s,r);return r},
  path(a,b){const r=this.from(a),o=[];let n=b;while(n!==a&&r.P[n]>=0){const p=this.pts[r.K[n]],e=this.edges[r.K[n]];o.push(e[1]===n&&e[0]===r.P[n]?p:p.slice().reverse());n=r.P[n]}return o.reverse().flat()},
  PARADA:180,
+ // lle: segundos hasta llegar a cada parada, en ese orden.
  // mejor orden de paradas, probando todas las combinaciones; cuenta la vuelta al local (salvo vuelta=false) y sale de donde se le diga
- tour(nodes,ini=this.local,vuelta=true){const n=nodes.length;if(!n)return{t:0,m:0,ord:[]};let best=1e12,bo;const A=[ini,...nodes].map(x=>this.from(x)),c=(i,j)=>j?A[i].T[nodes[j-1]]:vuelta?A[i].T[this.local]:0;
+ tour(nodes,ini=this.local,vuelta=true){const n=nodes.length;if(!n)return{t:0,m:0,ord:[],lle:[]};let best=1e12,bo;const A=[ini,...nodes].map(x=>this.from(x)),c=(i,j)=>j?A[i].T[nodes[j-1]]:vuelta?A[i].T[this.local]:0;
   const go=(o,t)=>{if(t>=best)return;if(o.length===n){t+=c(o[n-1]+1,0);if(t<best){best=t;bo=o.slice()}return}for(let i=0;i<n;i++)if(!o.includes(i)){const w=c(o.length?o[o.length-1]+1:0,i+1);o.push(i);go(o,t+w);o.pop()}};go([],0);
-  let m=0,p=0;for(const i of bo){m+=A[p].L[nodes[i]];p=i+1}if(vuelta)m+=A[p].L[this.local];return{t:best+n*this.PARADA,m,ord:bo}},
+  let m=0,p=0,t=0;const lle=[];for(const i of bo){m+=A[p].L[nodes[i]];t+=c(p,i+1);lle.push(t);t+=this.PARADA;p=i+1}if(vuelta)m+=A[p].L[this.local];return{t:best+n*this.PARADA,m,ord:bo,lle}},
  // reparte entre k cadetes buscando que el último vuelva lo antes posible
  split(nodes,k,max=5){const n=nodes.length,mem=new Map(),T=g=>{const q=g.slice().sort((a,b)=>a-b).join();if(!mem.has(q))mem.set(q,this.tour(g.map(i=>nodes[i])).t);return mem.get(q)};
   const cost=G=>{const t=G.map(T);return Math.max(...t)+.3*t.reduce((a,b)=>a+b,0)};
