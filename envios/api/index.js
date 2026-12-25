@@ -8,25 +8,28 @@ const env = (fin) => { const k = Object.keys(process.env).find((x) => x.endsWith
 class Aviso extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
 
 // ---------- Redis (REST de Upstash) ----------
+let marcaBase = ""; // Upstash puede leer de una copia atrasada: con su marca, lo que se lee después de guardar ya lo incluye
 async function redis(...cmds) {
   const url = env("KV_REST_API_URL") || env("UPSTASH_REDIS_REST_URL"), tok = env("KV_REST_API_TOKEN") || env("UPSTASH_REDIS_REST_TOKEN");
   if (!url || !tok) throw new Aviso("Falta conectar la base de datos.", 503);
-  const r = await fetch(url.replace(/\/$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(cmds) });
+  const r = await fetch(url.replace(/\/$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", ...(marcaBase ? { "upstash-sync-token": marcaBase } : {}) }, body: JSON.stringify(cmds) });
   if (!r.ok) throw new Aviso("La base de datos no responde. Probá de nuevo.", 503);
+  marcaBase = r.headers.get("upstash-sync-token") || marcaBase;
   return (await r.json()).map((x) => { if (x.error) throw new Error(x.error); return x.result; });
 }
-const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número
-const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end return 1 end return 0";
+const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número, "v" cuántos cambios hubo (así la pantalla descarta una respuesta atrasada)
+const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end redis.call('HINCRBY',KEYS[1],'v',1) return 1 end return 0";
 
 // guarda el pedido y la marca de que ya entró en un solo paso: o quedan los dos o ninguno
-const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) if KEYS[2] then redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end return 1";
+const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) redis.call('HINCRBY',KEYS[1],'v',1) if KEYS[2] then redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end return 1";
 
 function armar(plano) { // HGETALL → {o:[...], c:[...]}
-  const e = { o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
+  const e = { v: 0, o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
   const p = Array.isArray(plano) ? plano : Object.entries(plano || {}).flat();
   for (let i = 0; i < p.length; i += 2) {
     if (p[i].startsWith("o:")) e.o.push(JSON.parse(p[i + 1]));
     else if (p[i].startsWith("c:")) e.c[+p[i].slice(2)] = JSON.parse(p[i + 1]);
+    else if (p[i] === "v") e.v = +p[i + 1];
   }
   e.o.sort((a, b) => a.id - b.id);
   return e;
@@ -148,7 +151,8 @@ async function archivar(e) { // lo terminado hace rato pasa al historial, así l
   const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
   if (!viejo.length) return e;
   await redis(...viejo.slice(0, 40).flatMap((o) => { const k = "luto:dia:" + hoy(o.h); return [["HSET", k, String(o.id), JSON.stringify(o)], ["EXPIRE", k, String(DIAS_HISTORIAL * 86400)], ["HDEL", K, "o:" + o.id]]; }));
-  return { ...e, o: e.o.filter((o) => !viejo.slice(0, 40).includes(o)) };
+  const [v] = await redis(["HINCRBY", K, "v", "1"]);
+  return { ...e, v, o: e.o.filter((o) => !viejo.slice(0, 40).includes(o)) };
 }
 
 const LOCAL = {
@@ -201,8 +205,8 @@ const CADETE = {
   },
 };
 function vista(e, yo) {
-  if (yo.rol === "local") return { yo, ahora: Date.now(), av: CLAVES?.pub, o: e.o, c: e.c };
-  return { yo, ahora: Date.now(), av: CLAVES?.pub, o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
+  if (yo.rol === "local") return { yo, v: e.v, ahora: Date.now(), av: CLAVES?.pub, o: e.o, c: e.c };
+  return { yo, v: e.v, ahora: Date.now(), av: CLAVES?.pub, o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
 }
 
 export default async function handler(req, res) {

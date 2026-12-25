@@ -5,7 +5,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) +
 const hora = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1, INSTALADA = navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
 const corta = (s) => s.replace(/^Avenida /, "Av. ").replace(/^Bulevar /, "Bv. ");
-let S = null, mapa, mf, listo = null, tab = "pedidos", barra = "", ultimo = "", pt = null, ed = 0, sel = -1, firmaPins = "", dibujo = "", timer, desfase = 0, turno = 0, reloj;
+let S = null, mapa, mf, listo = null, tab = "", barra = "", ultimo = "", pt = null, ed = 0, sel = -1, firmaPins = "", dibujo = "", timer, desfase = 0, turno = 0, reloj;
 let gps = { on: false, id: null, pos: null, err: "" }, lock = null, audio = null, vistos = null, hist = null;
 
 // ---------- comunicación ----------
@@ -67,7 +67,7 @@ async function mandar() {
 }
 addEventListener("online", () => { mandar(); mirar(); });
 function recibir(j, n) {
-  if (n < turno) return;
+  if (n < turno || base && !base.viejo && (j.v < base.v || j.v === base.v && j.ahora < base.ahora)) return; // llegó tarde: ya se vio algo más nuevo
   base = j; desfase = Date.now() - j.ahora; guarda("luto:ultimo", { j, desfase, t: Date.now() });
   if (!faltan.length || !reintento) red("");
   rehacer(); avisar();
@@ -77,8 +77,8 @@ async function hacer(a, d, msg, deshacer) { // acción del usuario
     faltan.push({ a, d: { ...d, h: Date.now() - desfase, k: nuevaClave() } }); anota(); ++turno;
     rehacer(); if (msg) toast(msg, deshacer); mandar(); return true;
   }
-  const n = ++turno;
-  try { recibir(await api(a, d), n); if (msg) toast(msg, deshacer); return true; } catch (e) { toast(e.message); return false; }
+  ++turno;
+  try { const j = await api(a, d); recibir(j, ++turno); if (msg) toast(msg, deshacer); return true; } catch (e) { toast(e.message); return false; }
 }
 async function mirar() {
   clearTimeout(reloj);
@@ -103,7 +103,7 @@ function ritmo() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (gps.no) ubicar(); mirar(); despierta(); } });
 
 // ---------- ingreso ----------
-function fuera() { S = base = null; faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; tab = "pedidos"; hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
+function fuera() { S = base = null; faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
 async function dentro(j) {
   $("login").hidden = true; $("todo").hidden = false; $("lp").value = "";
   faltan = lee(cajon(j.yo)) || [];
@@ -304,6 +304,8 @@ const ancho = matchMedia("(min-width:900px)"); ancho.addEventListener("change", 
 const BARRA = { local: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], 0, ["cadetes", "moto", "Cadetes"], ["fin", "ok", "Terminados"]], cadete: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], ["fin", "ok", "Hechos"]] };
 function pintar() {
   if (!S) return;
+  if (!tab) try { tab = sessionStorage.getItem("luto:tab"); } catch { /* arranca en la primera */ }
+  if (!BARRA[S.yo.rol].some((x) => x && x[0] === tab)) tab = "pedidos";
   const L = S.yo.rol === "local", dos = L && ancho.matches; if (dos && tab === "mapa") tab = "pedidos"; // en la compu el mapa está siempre a la vista
   const m = $("main").classList; m.toggle("dos", dos); m.toggle("lleno", tab === "mapa"); $("quien").textContent = L ? "Local" : "Cadete " + (S.yo.c + 1);
   const n = L ? alertas().length + fallidos().length + sinCad().length : S.o.filter(vivo).length; document.title = (n ? `(${n}) ` : "") + "Luto Envíos";
@@ -315,7 +317,8 @@ function pintar() {
   if (!$("mapa").hidden) enMapa();
   despierta();
 }
-const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); tab = t; pintar(); scrollTo(0, 0); if (!quieto.matches) $("app").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 170, easing: "ease-out" }); };
+const ponerTab = (t) => { tab = t; try { sessionStorage.setItem("luto:tab", t); } catch { /* no se recuerda */ } }; // al actualizar queda en la misma sección
+const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); ponerTab(t); pintar(); scrollTo(0, 0); if (!quieto.matches) $("app").animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 170, easing: "ease-out" }); };
 let pantalla = "", volver = null;
 function toast(m, d) { clearTimeout(timer); volver = d || null; $("toast").hidden = false; $("toast").firstElementChild.textContent = m; $("undo").hidden = !d; timer = setTimeout(() => { $("toast").hidden = true; }, d ? 9000 : 5000); }
 $("undo").addEventListener("click", () => { const v = volver; $("toast").hidden = true; if (v) hacer(v[0], v[1], "Deshecho"); });
@@ -413,16 +416,17 @@ $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); if ($("fg").disabled) return;
   for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; $(k).hidden = false; return; } }
   $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, ...pt };
-  $("fg").disabled = true; const n = ++turno;
-  try { recibir(await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }), n); $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
+  $("fg").disabled = true; ++turno;
+  try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;
 });
 (async () => {
   mapear().catch(() => {});
-  const u = lee("luto:ultimo"); // abre con lo último que se vio y se actualiza enseguida
-  if (u && Date.now() - u.t < 432e5) { base = u.j; desfase = u.desfase; faltan = lee(cajon(base.yo)) || []; $("todo").hidden = false; rehacer(); vistos = new Set(); avisar(); }
-  else guarda("luto:ultimo", null); // no quedan direcciones viejas en el celular
-  try { const j = await api("estado"); await dentro(j); }
-  catch (e) { if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } }
+  const u = lee("luto:ultimo"), sirve = u && Date.now() - u.t < 432e5; if (!sirve) guarda("luto:ultimo", null); // no quedan direcciones viejas en el celular
+  // lo último que se vio aparece solo si el servidor tarda o no hay señal, para que no se asome algo ya borrado
+  const abre = () => { if (!sirve || base) return; base = { ...u.j, viejo: 1 }; desfase = u.desfase; faltan = lee(cajon(base.yo)) || []; $("todo").hidden = false; rehacer(); vistos = new Set(); avisar(); };
+  const espera = setTimeout(abre, 900);
+  try { const j = await api("estado"); clearTimeout(espera); await dentro(j); }
+  catch (e) { clearTimeout(espera); if (e.red) abre(); if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } }
 })();
 }
