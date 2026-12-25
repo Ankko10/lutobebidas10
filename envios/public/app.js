@@ -103,7 +103,7 @@ function ritmo() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (gps.no) ubicar(); mirar(); despierta(); } });
 
 // ---------- ingreso ----------
-function fuera() { S = base = null; insignia(0); faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; }
+function fuera() { S = base = null; insignia(0); faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; puerta(false); }
 async function dentro(j) {
   $("login").hidden = true; $("todo").hidden = false; $("lp").value = "";
   faltan = lee(cajon(j.yo)) || [];
@@ -119,6 +119,10 @@ function mapear() {
   }).catch((e) => { listo = null; throw e; });
 }
 addEventListener("pointerdown", () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch { /* sin sonido */ } }, { once: true }); // el navegador pide un toque antes de dejar sonar
+// antes de la clave se elige a dónde ir; el catálogo y su editor son otra página, con su propia contraseña
+const puerta = (envios) => { $("puertas").hidden = envios; $("clave").hidden = !envios; $("le").textContent = ""; };
+$("ia").addEventListener("click", () => { puerta(true); $("lu").focus(); });
+$("lv").addEventListener("click", () => { puerta(false); $("ia").focus({ focusVisible: false }); });
 $("login").addEventListener("submit", async (e) => {
   e.preventDefault(); $("lb").disabled = true; $("le").textContent = "";
   try { await dentro(await api("entrar", { u: $("lu").value, p: $("lp").value })); } catch (x) { $("le").textContent = x.message; }
@@ -466,6 +470,6 @@ $("form").addEventListener("submit", async (e) => {
   const abre = () => { if (!sirve || base) return; base = { ...u.j, viejo: 1 }; desfase = u.desfase; faltan = lee(cajon(base.yo)) || []; $("todo").hidden = false; rehacer(); vistos = new Set(); avisar(); };
   const espera = setTimeout(abre, 900);
   try { const j = await api("estado"); clearTimeout(espera); await dentro(j); }
-  catch (e) { clearTimeout(espera); if (e.red) abre(); if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") $("le").textContent = e.message; } }
+  catch (e) { clearTimeout(espera); if (e.red) abre(); if (base) { if (base.yo.rol === "cadete") encender(); mirar(); } else { fuera(); if (e.message !== "Entrá con tu usuario.") { puerta(true); $("le").textContent = e.message; } } }
 })();
 }

@@ -2,6 +2,11 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 25/12/2026: elegir a dónde ir, pedido por Uriel
+
+- Antes del usuario y la contraseña se elige Envíos, Catálogo o Editor del catálogo. Con la sesión abierta se entra directo a Envíos.
+- El editor es otra página y mantiene su propia contraseña.
+
 ## 25/12/2026: correcciones pedidas por Uriel
 
 - "En efectivo" solo aparece si hay plata cobrada: un $0 en las tarjetas vacías confundía.
