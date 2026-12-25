@@ -256,12 +256,12 @@ const L_ = {
   cadetes: () => S.c.map((C, c) => {
     const l = cola(c), a = activo(c), plata = efectivo(c), hechos = S.o.filter((o) => o.cad === c && o.st === "ok").length, viejo = C.t && Date.now() - desfase - C.t > 9e4;
     const e = a ? a.st === "llego" ? "Está en " + dir(a) : `Va a ${dir(a)}${C.on && C.t && mapa ? ", llega en " + corto(falta(c, a)) : ""}` : l.length ? "Todavía no salió" : C.on ? "Libre" : "Sin conectar";
-    return `<div class="caj" style="--c:${C.on ? COL[c] : "var(--mut)"}"><div class="cab"><span class="nu">${I("moto")}</span><div class="tx"><b>Cadete ${c + 1}</b><span class="li">${esc(e)}</span>${C.on ? `<span class="es">${!C.t ? "Buscando su ubicación" : viejo ? "Visto por última vez " + hora(C.t + desfase) : "Ubicación en vivo"}</span>` : ""}</div></div><div class="nus"><span><b>${l.length}</b>por entregar</span><span><b>${hechos}</b>${hechos === 1 ? "entregado" : "entregados"}</span><span><b>${$$(plata)}</b>en efectivo</span></div>${plata && !l.length ? B("rinde", c, "Recibí " + $$(plata), "g") : ""}</div>`;
+    return `<div class="caj" style="--c:${C.on ? COL[c] : "var(--mut)"}"><div class="cab"><span class="nu">${I("moto")}</span><div class="tx"><b>Cadete ${c + 1}</b><span class="li">${esc(e)}</span>${C.on ? `<span class="es">${!C.t ? "Buscando su ubicación" : viejo ? "Visto por última vez " + hora(C.t + desfase) : "Ubicación en vivo"}</span>` : ""}</div></div><div class="nus"><span><b>${l.length}</b>por entregar</span><span><b>${hechos}</b>${hechos === 1 ? "entregado" : "entregados"}</span>${plata ? `<span><b>${$$(plata)}</b>en efectivo</span>` : ""}</div>${plata && !l.length ? B("rinde", c, "Recibí " + $$(plata), "g") : ""}</div>`;
   }).join(""),
   fin() {
-    const f = S.o.filter((o) => o.st === "ok" || (o.st === "no" && o.cerr)).sort((a, b) => b.h - a.h);
-    const ok = f.filter((o) => o.st === "ok"), prom = ok.length ? Math.max(1, Math.round(ok.reduce((s, o) => s + o.h - o.t, 0) / ok.length / 6e4)) : 0, cobrado = ok.reduce((s, o) => s + (o.cob === 1 ? o.total : 0), 0);
-    return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span><span><b>${$$(cobrado)}</b>en efectivo</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados y cancelados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
+    const f = S.o.filter((o) => o.st === "ok").sort((a, b) => b.h - a.h); // lo cancelado no va al historial
+    const ok = f, prom = ok.length ? Math.max(1, Math.round(ok.reduce((s, o) => s + o.h - o.t, 0) / ok.length / 6e4)) : 0, cobrado = ok.reduce((s, o) => s + (o.cob === 1 ? o.total : 0), 0);
+    return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span>${cobrado ? `<span><b>${$$(cobrado)}</b>en efectivo</span>` : ""}</div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
   },
 };
 const irA = (o) => `https://www.google.com/maps/dir/?api=1&destination=${(M.lat - o.y / M.ky).toFixed(6)},${(M.lon + o.x / M.kx).toFixed(6)}`;
@@ -279,8 +279,8 @@ const C_ = {
   },
   mapa() { const l = cola(S.yo.c), o = l[0]; return gpsMal() + (o ? `<div class="hoja"><div class="cab"><div class="tx"><b>${esc(dir(o))}</b><span class="li">${o.st === "camino" && gps.pos && mapa ? "A unos " + min(falta(S.yo.c, o)) : linea(o)}</span></div><a class="btn" target="_blank" rel="noopener" href="${mapa ? irA(o) : "#"}">${I("ir")}Cómo llegar</a></div>${boton(o, l.length)}</div>` : ""); },
   fin() {
-    const f = S.o.filter((o) => o.st === "ok" || o.st === "no").sort((a, b) => b.h - a.h), plata = efectivo(S.yo.c);
-    return (plata ? `<div class="caj"><div class="nus dos2"><span><b>${$$(plata)}</b>para entregar en el local</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("moto", "Todavía no hay entregas", "Acá quedan las que vayas haciendo."));
+    const f = S.o.filter((o) => o.st === "ok").sort((a, b) => b.h - a.h), plata = efectivo(S.yo.c);
+    return (plata ? `<div class="caj"><div class="nus"><span><b>${$$(plata)}</b>para entregar en el local</span></div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("moto", "Todavía no hay entregas", "Acá quedan las que vayas haciendo."));
   },
 };
 function ver(o) {
@@ -351,7 +351,7 @@ async function tocar(b) {
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
   if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
-  if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
+  if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o.filter((x) => x.st === "ok") }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
     try { await mapear(); } catch { return toast("No se pudo cargar el mapa. Revisá internet."); }

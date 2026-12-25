@@ -2,6 +2,12 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 25/12/2026: correcciones pedidas por Uriel
+
+- "En efectivo" solo aparece si hay plata cobrada: un $0 en las tarjetas vacías confundía.
+- El historial (Terminados, Hechos y Otro día) muestra solo lo entregado. Lo borrado o cancelado en camino no aparece. Lo cancelado se sigue guardando 90 días en la base, pero no se muestra.
+- Aprendido: no mostrar cifras en cero que no ayudan a decidir nada. Prueba: `pruebas/historial.js`.
+
 ## 25/12/2026: revisión con herramientas abiertas
 
 Guías usadas, todas con licencia MIT. Se leyeron y se aplicaron sus reglas; no se copió código ni se agregó ninguna dependencia.
