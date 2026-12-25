@@ -60,11 +60,14 @@ const galleta = (v, seg) => `s=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; 
 async function entrar(req, res, b) {
   const n = String(b.u || "").trim().toLowerCase().slice(0, 40), ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
   const k = "luto:intentos:" + createHash("sha256").update(ip).digest("hex").slice(0, 24);
-  const [veces] = await redis(["INCR", k], ["EXPIRE", k, "900", "NX"]);
+  const us = usuarios(), u = Object.hasOwn(us, n) ? us[n] : null, ku = "luto:fallos:" + (u ? n : "otro");
+  // límite por conexión y también por usuario, para que no se pueda probar desde muchas conexiones a la vez
+  const [veces, , fallos] = await redis(["INCR", k], ["EXPIRE", k, "900", "NX"], ["GET", ku]);
   if (veces > 12) throw new Aviso("Demasiados intentos. Esperá 15 minutos.", 429);
-  const us = usuarios(), u = Object.hasOwn(us, n) ? us[n] : null, [sal, hash] = (u ? u.hash : "00:" + "0".repeat(64)).split(":");
+  if (+fallos >= 60) throw new Aviso("Demasiados intentos con ese usuario. Esperá una hora.", 429);
+  const [sal, hash] = (u ? u.hash : "00:" + "0".repeat(64)).split(":");
   const ok = igual(scryptSync(String(b.p || "").slice(0, 100), Buffer.from(sal, "hex"), 32).toString("hex"), hash);
-  if (!u || !ok) throw new Aviso("Usuario o contraseña incorrectos.", 401);
+  if (!u || !ok) { await redis(["INCR", ku], ["EXPIRE", ku, "3600", "NX"]); throw new Aviso("Usuario o contraseña incorrectos.", 401); }
   await redis(["DEL", k]);
   const t = Buffer.from(JSON.stringify({ u: n, m: marca(u), v: Date.now() + DIAS_SESION * 864e5 })).toString("base64url");
   res.setHeader("Set-Cookie", galleta(t + "." + firma(t), DIAS_SESION * 86400));
