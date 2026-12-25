@@ -135,7 +135,8 @@ function pedido(p = {}) {
   const x = +p.x, y = +p.y;
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 4e4 || Math.abs(y) > 4e4) throw new Aviso("Marcá el lugar en el mapa.");
   const o = { calle: txt(p.calle, 80), alt: txt(p.alt, 10), esq: txt(p.esq, 80), ref: txt(p.ref, 160), nom: txt(p.nom, 60), tel: txt(p.tel, 30), items: txt(p.items, 1500),
-    total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, x: Math.round(x), y: Math.round(y) };
+    total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, x: Math.round(x), y: Math.round(y),
+    ...(p.envio === undefined ? {} : { envio: num(p.envio, 1e6) }) }; // una pantalla vieja no lo manda: no se pisa el que había
   if (!o.calle || !o.items) throw new Aviso("Falta la calle o qué pidió.");
   if (o.cob === 1 && !o.total) throw new Aviso("Falta el total a cobrar.");
   return o;

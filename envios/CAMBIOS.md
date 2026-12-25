@@ -2,6 +2,14 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 25/12/2026: precio del envío, pedido por Uriel
+
+- Casilla "Precio del envío" con el recomendado en gris. Vacía, se cobra el recomendado; con 0, es sin cargo.
+- Escala: menos de 15 cuadras $3.000 y de 15 a 30 $4.000 (dichos por Uriel); después $1.000 más cada 15 cuadras (definido por Claude). Está en `precio()` de `mapa.js`.
+- Las cuadras se cuentan de a 100 metros, por calle y por el camino más corto desde el local, sin mirar las manos.
+- El total del catálogo no trae el envío: se suma aparte, y el cadete cobra y rinde todo junto. Si el mensaje dice "con envío" al lado del total, no se suma otra vez.
+- Un pedido cargado antes de este cambio queda sin envío. Prueba: `pruebas/precio.js`.
+
 ## 25/12/2026: elegir a dónde ir, pedido por Uriel
 
 - Antes del usuario y la contraseña se elige Envíos, Catálogo o Editor del catálogo. Con la sesión abierta se entra directo a Envíos.

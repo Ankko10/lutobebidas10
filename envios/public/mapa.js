@@ -18,13 +18,17 @@ const Calles={
  nodesOf(ids){const s=new Set(ids),o=new Set();this.edges.forEach(e=>{if(s.has(e[2])){o.add(e[0]);o.add(e[1])}});return o},
  corner(a,b){const A=this.nodesOf(this.find(a)),B=this.nodesOf(this.find(b));let r=-1,m=1e12;for(const n of A)if(B.has(n)){const d=Math.hypot(this.px(n),this.py(n));if(d<m){m=d;r=n}}return r},
  near(x,y){let r=0,m=1e12;for(let i=0;i<this.count;i++){const d=(this.px(i)-x)**2+(this.py(i)-y)**2;if(d<m){m=d;r=i}}return r},
- from(s){ // Dijkstra respetando las manos
-  if(this.memo.has(s))return this.memo.get(s);
+ // cuadras (de 100 metros) desde el local por el camino más corto, sin mirar las manos: así las cuenta la gente
+ cuadras(x,y){if(!this.dist){const a=Array.from({length:this.count},()=>[]);this.adj.forEach((l,n)=>l.forEach(([b,,k,m])=>{a[n].push([b,m,k,m]);a[b].push([n,m,k,m])}));this.dist=this.from(this.local,a).T}return Math.round(this.dist[this.near(x,y)]/100)},
+ // precio del envío: menos de 15 cuadras, 3000; de 15 a 30, 4000; después, 1000 más cada 15 cuadras
+ precio(c){return c<15?3000:4000+1000*Math.max(0,Math.ceil((c-30)/15))},
+ from(s,adj){ // Dijkstra respetando las manos
+  if(!adj&&this.memo.has(s))return this.memo.get(s);
   const T=new Float64Array(this.count).fill(1e9),P=new Int32Array(this.count).fill(-1),K=new Int32Array(this.count).fill(-1),L=new Float64Array(this.count),h=[[0,s]];T[s]=0;
   const pop=()=>{const r=h[0],z=h.pop();if(h.length){let i=0;for(;;){let c=2*i+1;if(c>=h.length)break;if(c+1<h.length&&h[c+1][0]<h[c][0])c++;if(h[c][0]>=z[0])break;h[i]=h[c];i=c}h[i]=z}return r};
   const push=v=>{let i=h.length;h.push(v);while(i){const p=(i-1)>>1;if(h[p][0]<=v[0])break;h[i]=h[p];i=p}h[i]=v};
-  while(h.length){const[t,n]=pop();if(t>T[n])continue;for(const[b,w,k,l]of this.adj[n])if(t+w<T[b]){T[b]=t+w;P[b]=n;K[b]=k;L[b]=L[n]+l;push([T[b],b])}}
-  const r={T,P,K,L};if(this.memo.size>80)this.memo.clear();this.memo.set(s,r);return r},
+  while(h.length){const[t,n]=pop();if(t>T[n])continue;for(const[b,w,k,l]of (adj||this.adj)[n])if(t+w<T[b]){T[b]=t+w;P[b]=n;K[b]=k;L[b]=L[n]+l;push([T[b],b])}}
+  const r={T,P,K,L};if(adj)return r;if(this.memo.size>80)this.memo.clear();this.memo.set(s,r);return r},
  path(a,b){const r=this.from(a),o=[];let n=b;while(n!==a&&r.P[n]>=0){const p=this.pts[r.K[n]],e=this.edges[r.K[n]];o.push(e[1]===n&&e[0]===r.P[n]?p:p.slice().reverse());n=r.P[n]}return o.reverse().flat()},
  PARADA:180,
  // lle: segundos hasta llegar a cada parada, en ese orden.

@@ -29,7 +29,8 @@
 <div class="map" id="mf"><div class="z"><button type="button" data-z="+" aria-label="Acercar">+</button><button type="button" data-z="-" aria-label="Alejar">−</button></div></div><p class="tip" id="tip"></p>
 <div id="ped"><label>Qué pidió<textarea id="fi" rows="2"></textarea></label></div>
 <div id="pag"><p class="lab" id="pl">Cómo paga</p><input type="hidden" id="fp"><div class="tres" role="group" aria-labelledby="pl"><button type="button" data-p="1">Efectivo</button><button type="button" data-p="2">Transfiere</button><button type="button" data-p="0">Ya pagó</button></div>
-<div class="two" id="cobro"><label>Total<input id="ft" inputmode="numeric" autocomplete="off"></label><label>Paga con (opcional)<input id="fc" inputmode="numeric" autocomplete="off"></label></div></div>
+<div class="two" id="cobro"><label>Total sin envío<input id="ft" inputmode="numeric" autocomplete="off"></label><label>Paga con (opcional)<input id="fc" inputmode="numeric" autocomplete="off"></label></div></div>
+<div id="env"><label>Precio del envío<input id="fe" inputmode="numeric" autocomplete="off" aria-describedby="et" placeholder="Según la distancia"></label><p class="tip" id="et"></p></div>
 <details id="mas"><summary>Nombre, teléfono, timbre</summary><label>Timbre o referencia<input id="fr" autocomplete="off"></label><div class="two"><label>Nombre<input id="fn" autocomplete="off"></label><label>Teléfono<input id="fl" inputmode="tel" autocomplete="off"></label></div></details>
 <div class="asi" id="fa" role="group" aria-label="Quién lo lleva"></div>
 <div class="fijo"><p class="err" id="er" role="alert"></p><div class="row"><button type="button" id="fx">Cerrar</button><button type="button" id="fd">Borrar</button><button class="p" id="fg">Guardar</button></div></div></form></dialog>
