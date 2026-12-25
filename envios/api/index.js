@@ -1,0 +1,162 @@
+// API de Luto Envíos. Un solo punto de entrada: POST /api con {a: acción, ...}.
+// Variables: USUARIOS (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) y las de Upstash Redis.
+import { scryptSync, timingSafeEqual, createHmac, createHash } from "node:crypto";
+
+const DIAS_SESION = 30, HORAS_VISIBLE = 12, DIAS_HISTORIAL = 90, MAX_POR_CADETE = 5, CADETES = 3;
+const VIVO = ["pend", "camino", "llego"];
+const env = (fin) => { const k = Object.keys(process.env).find((x) => x.endsWith(fin)); return k && process.env[k]; };
+class Aviso extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
+
+// ---------- Redis (REST de Upstash) ----------
+async function redis(...cmds) {
+  const url = env("KV_REST_API_URL") || env("UPSTASH_REDIS_REST_URL"), tok = env("KV_REST_API_TOKEN") || env("UPSTASH_REDIS_REST_TOKEN");
+  if (!url || !tok) throw new Aviso("Falta conectar la base de datos.", 503);
+  const r = await fetch(url.replace(/\/$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(cmds) });
+  if (!r.ok) throw new Aviso("La base de datos no responde. Probá de nuevo.", 503);
+  return (await r.json()).map((x) => { if (x.error) throw new Error(x.error); return x.result; });
+}
+const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número
+const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end return 1 end return 0";
+
+function armar(plano) { // HGETALL → {o:[...], c:[...]}
+  const e = { o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
+  const p = Array.isArray(plano) ? plano : Object.entries(plano || {}).flat();
+  for (let i = 0; i < p.length; i += 2) {
+    if (p[i].startsWith("o:")) e.o.push(JSON.parse(p[i + 1]));
+    else if (p[i].startsWith("c:")) e.c[+p[i].slice(2)] = JSON.parse(p[i + 1]);
+  }
+  e.o.sort((a, b) => a.id - b.id);
+  return e;
+}
+const leer = async () => armar((await redis(["HGETALL", K]))[0]);
+
+// Cambia un pedido sin pisar lo que otro haya guardado en el medio.
+async function cambiar(id, fn) {
+  const campo = "o:" + (id | 0);
+  for (let i = 0; i < 4; i++) {
+    const [txt] = await redis(["HGET", K, campo]);
+    if (!txt) throw new Aviso("Ese pedido ya no está.", 409);
+    const o = JSON.parse(txt), nuevo = fn(o);
+    const [ok] = await redis(["EVAL", CAS, "1", K, campo, txt, nuevo === null ? "" : JSON.stringify(o)]);
+    if (ok === 1) return o;
+  }
+  throw new Aviso("Alguien cambió ese pedido al mismo tiempo. Probá de nuevo.", 409);
+}
+
+// ---------- Sesión ----------
+const usuarios = () => JSON.parse(process.env.USUARIOS || "{}");
+const firma = (t) => createHmac("sha256", process.env.SECRETO).update(t).digest("base64url");
+const marca = (u) => createHash("sha256").update(u.hash).digest("base64url").slice(0, 10); // cambia si cambia la contraseña
+const igual = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+function sesion(req) {
+  const c = /(?:^|;\s*)s=([^;]+)/.exec(req.headers.cookie || "");
+  if (!c) return null;
+  const [t, f] = c[1].split(".");
+  if (!t || !f || !igual(f, firma(t))) return null;
+  const d = JSON.parse(Buffer.from(t, "base64url")), u = usuarios()[d.u];
+  return u && d.v > Date.now() && d.m === marca(u) ? { rol: u.rol, c: u.c ?? -1 } : null;
+}
+const galleta = (v, seg) => `s=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${seg}`;
+async function entrar(req, res, b) {
+  const n = String(b.u || "").trim().toLowerCase().slice(0, 40), ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const k = "luto:intentos:" + createHash("sha256").update(ip).digest("hex").slice(0, 24);
+  const [veces] = await redis(["INCR", k], ["EXPIRE", k, "900", "NX"]);
+  if (veces > 12) throw new Aviso("Demasiados intentos. Esperá 15 minutos.", 429);
+  const us = usuarios(), u = Object.hasOwn(us, n) ? us[n] : null, [sal, hash] = (u ? u.hash : "00:" + "0".repeat(64)).split(":");
+  const ok = igual(scryptSync(String(b.p || "").slice(0, 100), Buffer.from(sal, "hex"), 32).toString("hex"), hash);
+  if (!u || !ok) throw new Aviso("Usuario o contraseña incorrectos.", 401);
+  await redis(["DEL", k]);
+  const t = Buffer.from(JSON.stringify({ u: n, m: marca(u), v: Date.now() + DIAS_SESION * 864e5 })).toString("base64url");
+  res.setHeader("Set-Cookie", galleta(t + "." + firma(t), DIAS_SESION * 86400));
+  return { yo: { rol: u.rol, c: u.c ?? -1 } };
+}
+
+// ---------- Datos ----------
+const txt = (v, n) => String(v ?? "").trim().slice(0, n);
+const num = (v, max) => { const n = Math.round(+v); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; };
+function pedido(p = {}) {
+  const x = +p.x, y = +p.y;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 4e4 || Math.abs(y) > 4e4) throw new Aviso("Marcá el lugar en el mapa.");
+  const o = { calle: txt(p.calle, 80), alt: txt(p.alt, 10), esq: txt(p.esq, 80), ref: txt(p.ref, 160), nom: txt(p.nom, 60), tel: txt(p.tel, 30), items: txt(p.items, 1500),
+    total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, x: Math.round(x), y: Math.round(y) };
+  if (!o.calle || !o.items) throw new Aviso("Falta la calle o qué pidió.");
+  if (o.cob === 1 && !o.total) throw new Aviso("Falta el total a cobrar.");
+  return o;
+}
+async function lugar(c, sin) {
+  if (!Number.isInteger(c) || c < -1 || c >= CADETES) throw new Aviso("Cadete inválido.");
+  if (c >= 0 && (await leer()).o.filter((o) => o.cad === c && VIVO.includes(o.st) && o.id !== sin).length >= MAX_POR_CADETE) throw new Aviso(`Ese cadete ya tiene ${MAX_POR_CADETE} pedidos.`, 409);
+}
+const poner = (o, c) => { o.cad = c; o.st = c < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; };
+const hoy = (t) => new Date(t - 3 * 36e5).toISOString().slice(0, 10); // fecha en Argentina
+async function archivar(e) { // lo terminado hace rato pasa al historial, así la pantalla sigue liviana
+  const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
+  if (!viejo.length) return e;
+  await redis(...viejo.slice(0, 40).flatMap((o) => { const k = "luto:dia:" + hoy(o.h); return [["HSET", k, String(o.id), JSON.stringify(o)], ["EXPIRE", k, String(DIAS_HISTORIAL * 86400)], ["HDEL", K, "o:" + o.id]]; }));
+  return { ...e, o: e.o.filter((o) => !viejo.slice(0, 40).includes(o)) };
+}
+
+const LOCAL = {
+  async crear(b) {
+    const d = pedido(b.o), c = b.cad ?? -1; await lugar(c);
+    const [id] = await redis(["HINCRBY", K, "n", "1"]);
+    const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
+    await redis(["HSET", K, "o:" + id, JSON.stringify(o)]);
+  },
+  editar: (b) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; Object.assign(o, d); }); },
+  borrar: (b) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }),
+  async asignar(b) { await lugar(b.cad, b.id); await cambiar(b.id, (o) => { if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
+  verif: (b) => cambiar(b.id, (o) => { if (o.cob === 2) o.cob = 0; }),
+  cerrar: (b) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }),
+  visto: (b) => cambiar(b.id, (o) => { o.obs.forEach((x) => { x.v = 1; }); }),
+  async rinde(b) { for (const o of (await leer()).o) if (o.cad === b.c && o.st === "ok" && o.cob === 1 && !o.rend) await cambiar(o.id, (x) => { x.rend = Date.now(); }); },
+};
+const propio = (yo, id, fn) => cambiar(id, (o) => { if (o.cad !== yo.c) throw new Aviso("Ese pedido ya no es tuyo.", 409); return fn(o); });
+const debe = (o, ...st) => { if (!st.includes(o.st)) throw new Aviso("Ese pedido cambió. Fijate cómo quedó.", 409); };
+const CADETE = {
+  async ir(b, yo) {
+    for (const o of (await leer()).o) if (o.cad === yo.c && o.id !== b.id && ["camino", "llego"].includes(o.st)) await propio(yo, o.id, (x) => { x.st = "pend"; });
+    await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; });
+  },
+  llegue: (b, yo) => propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "llego"; }),
+  ok: (b, yo) => propio(yo, b.id, (o) => { debe(o, "llego"); o.st = "ok"; o.h = Date.now(); }),
+  no: (b, yo) => propio(yo, b.id, (o) => { debe(o, "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = Date.now(); }),
+  reabrir: (b, yo) => propio(yo, b.id, (o) => { debe(o, "ok", "no"); if (o.rend || o.cerr) throw new Aviso("El local ya lo cerró.", 409); o.st = "llego"; o.h = 0; o.mot = ""; }),
+  obs: (b, yo) => propio(yo, b.id, (o) => { const t = txt(b.t, 300); if (!t) throw new Aviso("Escribí la observación."); if (o.obs.length > 30) throw new Aviso("Ese pedido ya tiene muchas observaciones."); o.obs.push({ t, h: Date.now() }); }),
+  async gps(b, yo) {
+    const p = b.p, bien = p && Number.isFinite(+p.x) && Number.isFinite(+p.y) && Math.abs(p.x) < 1e6 && Math.abs(p.y) < 1e6;
+    const c = { on: !!b.on, ...(bien ? { x: Math.round(p.x), y: Math.round(p.y), t: Date.now() } : {}) };
+    if (!bien) { const [v] = await redis(["HGET", K, "c:" + yo.c]); if (v) { const { x, y, t } = JSON.parse(v); if (t) Object.assign(c, { x, y, t }); } }
+    await redis(["HSET", K, "c:" + yo.c, JSON.stringify(c)]);
+  },
+};
+function vista(e, yo) {
+  if (yo.rol === "local") return { yo, ahora: Date.now(), o: e.o, c: e.c };
+  return { yo, ahora: Date.now(), o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (req.method !== "POST") throw new Aviso("Método no permitido.", 405);
+    if (!/^application\/json/.test(req.headers["content-type"] || "")) throw new Aviso("Formato inválido.", 415);
+    const org = req.headers.origin; if (org && new URL(org).host !== req.headers.host) throw new Aviso("Origen no permitido.", 403);
+    if (!process.env.SECRETO || !process.env.USUARIOS) throw new Aviso("Falta configurar los usuarios.", 503);
+    const b = req.body && typeof req.body === "object" ? req.body : {}, a = String(b.a || "");
+    if (a === "entrar") return res.status(200).json(await entrar(req, res, b));
+    if (a === "salir") { res.setHeader("Set-Cookie", galleta("", 0)); return res.status(200).json({}); }
+    const yo = sesion(req); if (!yo) throw new Aviso("Entrá con tu usuario.", 401);
+    if (a === "dia") {
+      if (yo.rol !== "local") throw new Aviso("No permitido.", 403);
+      if (!/^\d{4}-\d\d-\d\d$/.test(b.d)) throw new Aviso("Fecha inválida.");
+      const [h] = await redis(["HGETALL", "luto:dia:" + b.d]), p = Array.isArray(h) ? h.filter((_, i) => i % 2) : Object.values(h || {});
+      return res.status(200).json({ o: p.map((x) => JSON.parse(x)) });
+    }
+    if (a !== "estado") { const A = yo.rol === "local" ? LOCAL : CADETE; if (!Object.hasOwn(A, a)) throw new Aviso("No permitido.", 403); await A[a](b, yo); }
+    let e = await leer(); if (yo.rol === "local" && a === "estado") e = await archivar(e);
+    return res.status(200).json(vista(e, yo));
+  } catch (err) {
+    if (!(err instanceof Aviso)) console.error(err);
+    return res.status(err.status || 500).json({ error: err instanceof Aviso ? err.message : "Algo falló. Probá de nuevo." });
+  }
+}
