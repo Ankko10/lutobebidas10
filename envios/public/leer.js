@@ -23,7 +23,7 @@ const Leer=(()=>{
   return best&&best.p>=3?best:null}
  function leer(txt){
   const r={calle:'',alt:'',esq:'',ref:'',nom:'',tel:'',items:'',total:0,con:0,pago:'',falta:[]};let t=txt.replace(/\r/g,'').replace(/[*_~]/g,'');
-  t=t.replace(/^\[?\d{1,2}[:/][^\]\n]*?\]\s*([^:\n]+):\s?/gm,(_,n)=>{if(/\d{4}/.test(n))r.tel=n.trim();else if(!/luto/i.test(n))r.nom=n.trim();return''}).trim();{const m=t.match(/(?:\+?54[\s-]?9?[\s-]?)?(?:\(?0?342\)?)[\s-]?(?:15[\s-]?)?\d{3}[\s-]?\d{4}\b/);if(m){r.tel=m[0].trim();t=t.replace(m[0],'')}}if(!t)return null;
+  t=t.replace(/^\[?\d{1,2}[:/][^\]\n]*?\]\s*([^:\n]+):\s?/gm,(_,n)=>{if(/\d{4}/.test(n))r.tel=n.trim();else if(!/luto/i.test(n))r.nom=n.trim();return''}).trim();{const m=t.match(/^Tel[eé]fono:[ \t]*(.*)$/m);if(m){if(/\d{6}/.test(m[1].replace(/\D/g,'')))r.tel=m[1].trim();t=t.replace(m[0],'').trim()}}if(!r.tel){const m=t.match(/(?:\+?54[\s-]?9?[\s-]?)?(?:\(?0?342\)?)[\s-]?(?:15[\s-]?)?\d{3}[\s-]?\d{4}\b/);if(m){r.tel=m[0].trim();t=t.replace(m[0],'')}}if(!t)return null;
   const web=/quiero hacer este pedido:/i.test(t)&&/^Entrega:/m.test(t),g=re=>(t.match(re)||[])[1]?.trim()||'';let dt,resto;
   if(web){dt=g(/^Direcci[oó]n:\s*(.+)$/m);if(/a completar/i.test(dt))dt='';r.retiro=/Entrega:\s*Retiro/i.test(t);if(r.retiro)dt='';
    const no=g(/^Aclaraciones:\s*(.+)$/m);r.items=[...t.matchAll(/^- (.+) x(\d+):/gm)].map(m=>m[2]+' '+m[1]).concat(no?[no]:[]).join('\n');r.total=monto(g(/^Total estimado:\s*(.+)$/m));r.pago=/Medio de pago:\s*Transf/i.test(t)?'2':'1';r.con=monto(g(/abon[aá]s con:\s*(.+)$/m))}

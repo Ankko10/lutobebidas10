@@ -219,16 +219,20 @@ const min = (t) => { const m = Math.max(1, Math.round(t / 60)); return m === 1 ?
 const todo = (o) => o.total + (o.envio || 0); // lo que paga el cliente: productos más envío
 const pago = (o) => o.cob === 1 ? "Cobrar " + $$(todo(o)) + (o.con > todo(o) ? `, paga con ${$$(o.con)} (vuelto ${$$(o.con - todo(o))})` : " en efectivo") : o.cob === 2 ? "Transferencia sin verificar" : "Ya pagó";
 const conEnvio = (o) => o.envio && (o.cob === 1 || S.yo.rol === "local") ? `<small>${o.cob === 1 ? "Incluye" : "Envío:"} ${$$(o.envio)}${o.cob === 1 ? " de envío" : ""}</small>` : "";
-const items = (o) => esc(o.items).replace(/\n/g, "<br>"), sub = (o) => { const t = [o.ref, o.nom].filter(Boolean).join(" · "); return t ? `<div class="ref">${esc(t)}</div>` : ""; };
+// cada renglón con su cantidad ("2x"); los combos van enmarcados para que no se pasen por alto
+const CANT = /^(\d{1,2})(?:\s*x)?\s+(?!up\b|kg\b|lts?\b|litros?\b)(?=\S)/i, COMBO = /\+|\b(combo|promo)/i;
+const renglones = (t) => t.split("\n").filter((x) => x.trim()).map((x) => { x = x.trim(); const m = x.match(CANT); return `<div class="rg${COMBO.test(x) ? " combo" : ""}">${m ? `<b>${m[1]}x</b>` : ""}<span>${esc(m ? x.slice(m[0].length) : x)}</span></div>`; }).join("");
+const items = (o) => renglones(o.items), sub = (o) => { const t = [o.ref, o.nom].filter(Boolean).join(" · "); return t ? `<div class="ref">${esc(t)}</div>` : ""; };
 const B = (a, id, t, c = "", x = "") => `<button type="button" data-a="${a}" data-id="${id}" class="${c}" ${x}>${t}</button>`;
 const EST = { sin: "Sin cadete", pend: "Pendiente", camino: "En camino", llego: "Llegó al domicilio", ok: "Entregado", no: "Cancelado" };
 const obs = (o) => o.obs.map((x) => `<div class="obs">${hora(x.h)} · ${esc(x.t)}</div>`).join("");
-const telefono = (o) => { let d = o.tel.replace(/\D/g, "").replace(/^0/, ""); if (d.length < 10) return ""; if (!d.startsWith("54")) d = "549" + d; return d; };
+const telefono = (o) => { let d = o.tel.replace(/\D/g, ""); if (d.length >= 12) d = d.replace(/^549?/, ""); d = d.replace(/^0/, "").replace(/^15(?=\d{7}$)/, ""); if (d.length === 7) d = "342" + d; // sin característica es de Santa Fe
+  if (d.length === 12) d = d.replace(/^(11|\d{3}|\d{4})15/, "$1"); return d.length === 10 ? "549" + d : ""; };
 const wa = (o, q, t) => { const d = telefono(o); return d ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${d}${t ? "?text=" + encodeURIComponent(t) : ""}">${q}</a>` : ""; };
 
 // ---------- pantallas ----------
 const I = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const linea = (o) => esc(o.items.replace(/\n/g, ", "));
+const linea = (o) => esc(o.items.split("\n").map((x) => x.trim().replace(CANT, "$1x ")).join(", "));
 const cobro = (o) => o.cob === 1 ? $$(todo(o)) : o.cob === 2 ? '<em class="ojo">Transferencia</em>' : "Pagado";
 const hace = (o) => { const m = Math.floor((Date.now() - desfase - o.t) / 6e4); return m < 1 ? "" : m < 60 ? `, hace ${m} min` : `, hace ${Math.floor(m / 60)} h ${m % 60} min`; };
 const corto = (t) => Math.max(1, Math.round(t / 60)) + " min";
@@ -292,7 +296,7 @@ const C_ = {
 function ver(o) {
   const t = vivo(o) ? demora(o) : null, v = S.yo.rol === "local" && (vivo(o) || o.st === "sin");
   $("d2t").textContent = dir(o);
-  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}<div class="it">${items(o)}</div><div class="pg">${pago(o)}${conEnvio(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : ""}${o.st !== "sin" && (o.st !== "pend" || t !== null) ? wa(o, "Avisar al cliente", `Hola, somos Luto Bebidas. Tu pedido ya ${o.st === "llego" ? "está en tu puerta" : "va en camino" + (t !== null ? ` y llega en unos ${min(t)}` : "")}.`) : ""}${o.cob === 2 ? B("verif", o.id, "Transferencia recibida") : ""}${B("ed", o.id, "Editar")}` : "");
+  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}${o.tel ? `<a class="btn" href="tel:${esc(o.tel.replace(/[^\d+]/g, ""))}">${I("tel")}Llamar al ${esc(o.tel)}</a>` : ""}<div class="it">${items(o)}</div><div class="pg">${pago(o)}${conEnvio(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : ""}${o.st !== "sin" && (o.st !== "pend" || t !== null) ? wa(o, "Avisar al cliente", `Hola, somos Luto Bebidas. Tu pedido ya ${o.st === "llego" ? "está en tu puerta" : "va en camino" + (t !== null ? ` y llega en unos ${min(t)}` : "")}.`) : ""}${o.cob === 2 ? B("verif", o.id, "Transferencia recibida") : ""}${B("ed", o.id, "Editar")}` : "");
   $("d2b").onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) { $("d2").close(); tocar(b); } }; $("d2").showModal();
 }
 const LOC = () => ({ x: 0, y: 0, c: "#111", t: "L", local: true });
@@ -437,11 +441,11 @@ function llenar(o) { $("fs").value = dir(o); $("fi").value = o.items; $("ft").va
 // con todo: los campos completos. Sin todo: un resumen de lo que se entendió y sólo los campos que faltan.
 function mostrar(todo) {
   for (const k in falla) $(k).hidden = !todo && !falla[k]();
-  $("mas").hidden = !todo; $("res").hidden = todo;
+  $("telef").hidden = !todo && !!val("fl"); $("mas").hidden = !todo; $("res").hidden = todo;
   if (!todo) resumen();
 }
 function resumen() {
-  $("rt").innerHTML = [falla.dir() ? "" : `<b>${esc(val("fs"))}</b>`, [val("fr"), val("fn")].filter(Boolean).map(esc).join(" · "), falla.ped() ? "" : esc(val("fi")).replace(/\n/g, "<br>"), falla.pag() ? "" : `<b>${pago({ cob: +val("fp"), total: plata("ft"), con: plata("fc"), envio: envio() })}</b>`].filter(Boolean).map((x) => `<div>${x}</div>`).join("");
+  $("rt").innerHTML = [falla.dir() ? "" : `<b>${esc(val("fs"))}</b>`, [val("fr"), val("fn"), val("fl")].filter(Boolean).map(esc).join(" · "), falla.ped() ? "" : renglones(val("fi")), falla.pag() ? "" : `<b>${pago({ cob: +val("fp"), total: plata("ft"), con: plata("fc"), envio: envio() })}</b>`].filter(Boolean).map((x) => `<div>${x}</div>`).join("");
 }
 function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue nadie
   const r = Leer(t); if (!r || (!r.calle && !r.items)) { if (!solo) { $("av").hidden = false; $("av").textContent = "No parece un pedido. Completá los datos abajo."; } mostrar(true); return; }
@@ -452,7 +456,7 @@ function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue 
 let leido = "", claveNueva = "", guardado = false;
 function abrir(o, t) {
   leido = ""; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
-  ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom || o.tel);
+  ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom);
   $("dt").textContent = o ? "Editar pedido" : "Pedido nuevo"; $("pega").hidden = !!o; $("fd").hidden = !o; $("fd").textContent = "Borrar";
   pagar(""); if (o) llenar({ ...o, envio: o.envio || 0 });
   $("dlg").showModal(); $("dlg").scrollTop = 0; if (o) { pin(o.x, o.y); mf.center(o.x, o.y, .45); } else { pin(); mf.fit([[-1800, -1800], [600, 1800]]); }

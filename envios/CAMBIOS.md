@@ -2,6 +2,13 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 26/12/2026: teléfono del cliente y combos, pedido por Uriel
+
+- La página de pedidos exige el teléfono solo si es envío. Sin él no deja mandar ni copiar. Viaja en el mensaje como "Teléfono: 3425550147", y Envíos lo lee de ahí.
+- En Envíos el teléfono está a la vista al cargar (no es obligatorio) y el local puede llamar desde el detalle. El cadete ya podía llamar.
+- Los productos se muestran con "2x" y los combos van enmarcados. Es combo si el nombre tiene "+" o dice combo o promo.
+- Aprendido: un número sin característica se toma como de Santa Fe (342), y se aceptan 0, 15 y 54. Prueba: `pruebas/telefono.js`.
+
 ## 25/12/2026: precio del envío, pedido por Uriel
 
 - Casilla "Precio del envío" con el recomendado en gris. Vacía, se cobra el recomendado; con 0, es sin cargo.
