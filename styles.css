@@ -482,6 +482,9 @@ footer a {
     color: var(--muted);
     font-size: 0.72rem;
 }
+.phone-field { display: grid; gap: 5px; }
+.phone-field[hidden],
+.phone-warning[hidden],
 #address-field[hidden],
 #cash-field[hidden] { display: none; }
 .checkout-fields input,
@@ -493,6 +496,13 @@ footer a {
     border: 1px solid var(--border);
     border-radius: 8px;
     font-size: 16px;
+}
+.checkout-fields input[aria-invalid="true"] { border-color: #ff9aa3; }
+.phone-warning {
+    margin: 0;
+    color: #ff9aa3;
+    font-size: 0.8rem;
+    font-weight: 700;
 }
 .field-help {
     margin: -4px 0 4px;

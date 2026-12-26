@@ -23,7 +23,7 @@ const Leer=(()=>{
   return best&&best.p>=3?best:null}
  function leer(txt){
   const r={calle:'',alt:'',esq:'',ref:'',nom:'',tel:'',items:'',total:0,con:0,pago:'',falta:[]};let t=txt.replace(/\r/g,'').replace(/[*_~]/g,'');
-  t=t.replace(/^\[?\d{1,2}[:/][^\]\n]*?\]\s*([^:\n]+):\s?/gm,(_,n)=>{if(/\d{4}/.test(n))r.tel=n.trim();else if(!/luto/i.test(n))r.nom=n.trim();return''}).trim();{const m=t.match(/(?:\+?54[\s-]?9?[\s-]?)?(?:\(?0?342\)?)[\s-]?(?:15[\s-]?)?\d{3}[\s-]?\d{4}\b/);if(m){r.tel=m[0].trim();t=t.replace(m[0],'')}}if(!t)return null;
+  t=t.replace(/^\[?\d{1,2}[:/][^\]\n]*?\]\s*([^:\n]+):\s?/gm,(_,n)=>{if(/\d{4}/.test(n))r.tel=n.trim();else if(!/luto/i.test(n))r.nom=n.trim();return''}).trim();{const m=t.match(/^Tel[eé]fono:[ \t]*(.*)$/m);if(m){if(/\d{6}/.test(m[1].replace(/\D/g,'')))r.tel=m[1].trim();t=t.replace(m[0],'').trim()}}if(!r.tel){const m=t.match(/(?:\+?54[\s-]?9?[\s-]?)?(?:\(?0?342\)?)[\s-]?(?:15[\s-]?)?\d{3}[\s-]?\d{4}\b/);if(m){r.tel=m[0].trim();t=t.replace(m[0],'')}}if(!t)return null;
   const web=/quiero hacer este pedido:/i.test(t)&&/^Entrega:/m.test(t),g=re=>(t.match(re)||[])[1]?.trim()||'';let dt,resto;
   if(web){dt=g(/^Direcci[oó]n:\s*(.+)$/m);if(/a completar/i.test(dt))dt='';r.retiro=/Entrega:\s*Retiro/i.test(t);if(r.retiro)dt='';
    const no=g(/^Aclaraciones:\s*(.+)$/m);r.items=[...t.matchAll(/^- (.+) x(\d+):/gm)].map(m=>m[2]+' '+m[1]).concat(no?[no]:[]).join('\n');r.total=monto(g(/^Total estimado:\s*(.+)$/m));r.pago=/Medio de pago:\s*Transf/i.test(t)?'2':'1';r.con=monto(g(/abon[aá]s con:\s*(.+)$/m))}
@@ -34,14 +34,14 @@ const Leer=(()=>{
   else if(web)r.ref=dt;
   if(!web){const p=pl(t);
    r.pago=/transf|mercado ?pago|\bmp\b|alias|cbu/.test(p)?'2':/efectivo|abono con|pago con \$?\s*\d/.test(p)?'1':'';
-   const M$='\\$?\\s*(\\d{1,3}(?:[.\\s]\\d{3})+|\\d{4,6}|\\d+\\s*(?:mil|k|lucas))\\b',c=p.match(new RegExp('(?:abono|pago|paga|billete|cambio)[^\\d\\n]{0,18}(?:con|de)\\s*'+M$)),tt=p.match(new RegExp('(?:total|son|seria|queda en)[^\\d\\n]{0,10}'+M$));if(c)r.con=monto(c[1]);if(tt)r.total=monto(tt[1]);
+   const M$='\\$?\\s*(\\d{1,3}(?:[.\\s]\\d{3})+|\\d{4,6}|\\d+\\s*(?:mil|k|lucas))\\b',c=p.match(new RegExp('(?:abono|pago|paga|billete|cambio)[^\\d\\n]{0,18}(?:con|de)\\s*'+M$)),tt=p.match(new RegExp('(?:total|son|seria|queda en)[^\\d\\n]{0,10}'+M$));if(c)r.con=monto(c[1]);if(tt)r.total=monto(tt[1]);if(tt&&/^\s*[,(]?\s*(con|incluye)\s+(el\s+)?envio(?!\s+a\b)/.test(p.slice(tt.index+tt[0].length)))r.envio=0;
    const nm=t.match(/(?:a nombre de|soy|me llamo|mi nombre es)\s+(\p{Lu}[\p{L}]+(?:\s\p{Lu}[\p{L}]+)?)/u);if(nm)r.nom=nm[1];
    const it=[],ref=[];
    sin.split(/[\n;,]|\.\s|\s+y\s+(?!medi)|\?|!/).forEach(s=>{s=s.trim().replace(/^[-•·\s]+/,'');if(!s)return;let q=pl(s);
     if(/efectivo|transf|mercado ?pago|alias|abono|\bpago\b|^total|a nombre de|\bsoy\b|me llamo/.test(q)&&!/^\d+\s/.test(q))return;
     const cut=s.search(new RegExp('(?:^|\\s)(\\d{1,2}|media docena de|una docena de|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce)\\s*(?:x\\s*)?(?=\\p{L}|\\d)','iu'));let has=PROD.test(q);
     if(REF.test(q)&&!has){ref.push(s.replace(/^(es|en|para|a)\s+/i,''));return}
-    if(cut>=0){const u=s.slice(cut).trim(),m=u.match(/^(\d{1,2}|media docena de|una docena de|\p{L}+)\s*(?:x\s+)?(.*)$/iu),n=+m[1]||NUM[pl(m[1])];if(n&&m[2]&&(has||(/^\d/.test(u)&&!/^(hs?|hrs|min|minutos|personas|horas|cuadras|de)\b/.test(pl(m[2]))))){it.push(n+' '+m[2].replace(/\s+(por favor|porfa|gracias).*$/i,'').replace(/(\s+(a|para|en|hasta|al|la|calle))+$/i,''));return}}
+    if(cut>=0){const u=s.slice(cut).trim(),m=u.match(/^(\d{1,2}|media docena de|una docena de|\p{L}+)\s*(?:x\s+)?(.*)$/iu),n=+m[1]||NUM[pl(m[1])];if(n&&m[2]&&(has||(/^\d/.test(u)&&!/^(hs?|hrs|min|minutos|personas|horas|cuadras|mil|lucas|de)\b/.test(pl(m[2]))))){it.push(n+' '+m[2].replace(/\s+(por favor|porfa|gracias).*$/i,'').replace(/(\s+(a|para|en|hasta|al|la|calle))+$/i,''));return}}
     if(has){const m=q.match(PROD);it.push(s.slice(m.index)+' (¿cuántos?)');r.cant=true}});
    r.items=it.join('\n');r.ref=ref.join(', ')}
   if(!r.calle)r.falta.push('la calle');else if(!r.alt&&!r.esq)r.falta.push('la altura o la esquina');

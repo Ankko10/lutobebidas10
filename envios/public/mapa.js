@@ -18,19 +18,24 @@ const Calles={
  nodesOf(ids){const s=new Set(ids),o=new Set();this.edges.forEach(e=>{if(s.has(e[2])){o.add(e[0]);o.add(e[1])}});return o},
  corner(a,b){const A=this.nodesOf(this.find(a)),B=this.nodesOf(this.find(b));let r=-1,m=1e12;for(const n of A)if(B.has(n)){const d=Math.hypot(this.px(n),this.py(n));if(d<m){m=d;r=n}}return r},
  near(x,y){let r=0,m=1e12;for(let i=0;i<this.count;i++){const d=(this.px(i)-x)**2+(this.py(i)-y)**2;if(d<m){m=d;r=i}}return r},
- from(s){ // Dijkstra respetando las manos
-  if(this.memo.has(s))return this.memo.get(s);
+ // cuadras (de 100 metros) desde el local por el camino más corto, sin mirar las manos: así las cuenta la gente
+ cuadras(x,y){if(!this.dist){const a=Array.from({length:this.count},()=>[]);this.adj.forEach((l,n)=>l.forEach(([b,,k,m])=>{a[n].push([b,m,k,m]);a[b].push([n,m,k,m])}));this.dist=this.from(this.local,a).T}return Math.round(this.dist[this.near(x,y)]/100)},
+ // precio del envío: menos de 15 cuadras, 3000; de 15 a 30, 4000; después, 1000 más cada 15 cuadras
+ precio(c){return c<15?3000:4000+1000*Math.max(0,Math.ceil((c-30)/15))},
+ from(s,adj){ // Dijkstra respetando las manos
+  if(!adj&&this.memo.has(s))return this.memo.get(s);
   const T=new Float64Array(this.count).fill(1e9),P=new Int32Array(this.count).fill(-1),K=new Int32Array(this.count).fill(-1),L=new Float64Array(this.count),h=[[0,s]];T[s]=0;
   const pop=()=>{const r=h[0],z=h.pop();if(h.length){let i=0;for(;;){let c=2*i+1;if(c>=h.length)break;if(c+1<h.length&&h[c+1][0]<h[c][0])c++;if(h[c][0]>=z[0])break;h[i]=h[c];i=c}h[i]=z}return r};
   const push=v=>{let i=h.length;h.push(v);while(i){const p=(i-1)>>1;if(h[p][0]<=v[0])break;h[i]=h[p];i=p}h[i]=v};
-  while(h.length){const[t,n]=pop();if(t>T[n])continue;for(const[b,w,k,l]of this.adj[n])if(t+w<T[b]){T[b]=t+w;P[b]=n;K[b]=k;L[b]=L[n]+l;push([T[b],b])}}
-  const r={T,P,K,L};if(this.memo.size>80)this.memo.clear();this.memo.set(s,r);return r},
+  while(h.length){const[t,n]=pop();if(t>T[n])continue;for(const[b,w,k,l]of (adj||this.adj)[n])if(t+w<T[b]){T[b]=t+w;P[b]=n;K[b]=k;L[b]=L[n]+l;push([T[b],b])}}
+  const r={T,P,K,L};if(adj)return r;if(this.memo.size>80)this.memo.clear();this.memo.set(s,r);return r},
  path(a,b){const r=this.from(a),o=[];let n=b;while(n!==a&&r.P[n]>=0){const p=this.pts[r.K[n]],e=this.edges[r.K[n]];o.push(e[1]===n&&e[0]===r.P[n]?p:p.slice().reverse());n=r.P[n]}return o.reverse().flat()},
  PARADA:180,
+ // lle: segundos hasta llegar a cada parada, en ese orden.
  // mejor orden de paradas, probando todas las combinaciones; cuenta la vuelta al local (salvo vuelta=false) y sale de donde se le diga
- tour(nodes,ini=this.local,vuelta=true){const n=nodes.length;if(!n)return{t:0,m:0,ord:[]};let best=1e12,bo;const A=[ini,...nodes].map(x=>this.from(x)),c=(i,j)=>j?A[i].T[nodes[j-1]]:vuelta?A[i].T[this.local]:0;
+ tour(nodes,ini=this.local,vuelta=true){const n=nodes.length;if(!n)return{t:0,m:0,ord:[],lle:[]};let best=1e12,bo;const A=[ini,...nodes].map(x=>this.from(x)),c=(i,j)=>j?A[i].T[nodes[j-1]]:vuelta?A[i].T[this.local]:0;
   const go=(o,t)=>{if(t>=best)return;if(o.length===n){t+=c(o[n-1]+1,0);if(t<best){best=t;bo=o.slice()}return}for(let i=0;i<n;i++)if(!o.includes(i)){const w=c(o.length?o[o.length-1]+1:0,i+1);o.push(i);go(o,t+w);o.pop()}};go([],0);
-  let m=0,p=0;for(const i of bo){m+=A[p].L[nodes[i]];p=i+1}if(vuelta)m+=A[p].L[this.local];return{t:best+n*this.PARADA,m,ord:bo}},
+  let m=0,p=0,t=0;const lle=[];for(const i of bo){m+=A[p].L[nodes[i]];t+=c(p,i+1);lle.push(t);t+=this.PARADA;p=i+1}if(vuelta)m+=A[p].L[this.local];return{t:best+n*this.PARADA,m,ord:bo,lle}},
  // reparte entre k cadetes buscando que el último vuelva lo antes posible
  split(nodes,k,max=5){const n=nodes.length,mem=new Map(),T=g=>{const q=g.slice().sort((a,b)=>a-b).join();if(!mem.has(q))mem.set(q,this.tour(g.map(i=>nodes[i])).t);return mem.get(q)};
   const cost=G=>{const t=G.map(T);return Math.max(...t)+.3*t.reduce((a,b)=>a+b,0)};

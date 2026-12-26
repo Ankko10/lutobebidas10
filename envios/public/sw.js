@@ -15,6 +15,6 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
   l.forEach((c) => c.postMessage("nuevo"));
   const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && !/Chrome|Firefox/.test(navigator.userAgent); // Safari exige mostrarlo siempre
   if (!apple && l.some((c) => c.visibilityState === "visible")) return;
-  await self.registration.showNotification(d.t, { body: d.b, icon: "/icono-192.png", badge: "/icono-192.png", vibrate: [200, 100, 200], tag: d.t + d.b });
+  await self.registration.showNotification(d.t, { body: d.b, icon: "/icono-192.png", badge: "/icono-192.png", vibrate: [200, 100, 200], tag: d.t + d.b, renotify: true });
 })()));
 self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(clients.matchAll({ type: "window" }).then((l) => (l[0] ? l[0].focus() : clients.openWindow("/")))); });

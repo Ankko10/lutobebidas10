@@ -35,6 +35,7 @@ function cacheElements() {
         "summary-total","view-order","cart-modal","cart-items","cart-total",
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
         "delivery-select","pickup-address","address-field","address-input",
+        "phone-field","phone-input","phone-warning",
         "payment-select","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
@@ -73,9 +74,12 @@ function bindEvents() {
     elements.clearCartButton.addEventListener("click", clearCartWithConfirmation);
     elements.deliverySelect.addEventListener("change", updateCheckoutFields);
     elements.paymentSelect.addEventListener("change", updateCheckoutFields);
-    ["deliverySelect","paymentSelect","addressInput","cashInput","orderNote"].forEach((key) =>
+    ["deliverySelect","paymentSelect","addressInput","phoneInput","cashInput","orderNote"].forEach((key) =>
         elements[key].addEventListener("change", saveCheckoutFields)
     );
+    elements.phoneInput.addEventListener("input", () => {
+        if (!elements.phoneWarning.hidden) updatePhoneWarning();
+    });
     document.querySelectorAll("[data-close-modal]").forEach((element) =>
         element.addEventListener("click", closeCart)
     );
@@ -682,6 +686,7 @@ function updateCheckoutFields() {
     const isDelivery = elements.deliverySelect.value === "envio";
     elements.pickupAddress.hidden = isDelivery;
     elements.addressField.hidden = !isDelivery;
+    elements.phoneField.hidden = !isDelivery;
     elements.cashField.hidden = elements.paymentSelect.value !== "efectivo";
     saveCheckoutFields();
 }
@@ -691,6 +696,7 @@ function saveCheckoutFields() {
         localStorage.setItem(CHECKOUT_STORAGE, JSON.stringify({
             delivery: elements.deliverySelect.value,
             address: elements.addressInput.value,
+            phone: elements.phoneInput.value,
             payment: elements.paymentSelect.value,
             cash: elements.cashInput.value,
             note: elements.orderNote.value
@@ -706,12 +712,42 @@ function loadCheckoutFields() {
         if (saved.delivery) elements.deliverySelect.value = saved.delivery;
         if (saved.payment) elements.paymentSelect.value = saved.payment;
         elements.addressInput.value = saved.address || "";
+        elements.phoneInput.value = saved.phone || "";
         elements.cashInput.value = saved.cash || "";
         elements.orderNote.value = saved.note || "";
     } catch (error) {
         console.warn("No se pudieron recuperar los datos:", error);
     }
     updateCheckoutFields();
+}
+
+// Deja el número con característica y sin 0, 15 ni 54. Devuelve "" si está incompleto.
+function normalizePhone(value) {
+    let digits = value.replace(/\D/g, "");
+    if (digits.length >= 12) digits = digits.replace(/^549?/, "");
+    digits = digits.replace(/^0/, "");
+    if (/^15\d{7}$/.test(digits)) digits = digits.slice(2);
+    if (digits.length === 7) digits = `342${digits}`;
+    if (digits.length === 12) digits = digits.replace(/^(11|\d{3}|\d{4})15/, "$1");
+    return /^[1-9]\d{9}$/.test(digits) ? digits : "";
+}
+
+function updatePhoneWarning() {
+    const valid = Boolean(normalizePhone(elements.phoneInput.value));
+    elements.phoneWarning.hidden = valid;
+    elements.phoneWarning.textContent = elements.phoneInput.value.trim()
+        ? "* Número incompleto. Escribilo con característica, ej. 342 555 0147"
+        : "* Obligatorio para los envíos";
+    elements.phoneInput.setAttribute("aria-invalid", String(!valid));
+    return valid;
+}
+
+// En los envíos no se puede mandar el pedido sin un teléfono.
+function blockMissingPhone() {
+    if (elements.deliverySelect.value !== "envio" || updatePhoneWarning()) return false;
+    elements.phoneInput.focus();
+    elements.phoneField.scrollIntoView({ block: "center" });
+    return true;
 }
 
 function buildOrderMessage() {
@@ -731,6 +767,7 @@ function buildOrderMessage() {
     lines.push(`Entrega: ${elements.deliverySelect.value === "envio" ? "Envío a domicilio" : "Retiro en local"}`);
     if (elements.deliverySelect.value === "envio") {
         lines.push(`Dirección: ${elements.addressInput.value.trim() || "A completar"}`);
+        lines.push(`Teléfono: ${normalizePhone(elements.phoneInput.value)}`);
     } else lines.push("Dirección de retiro: José María Gutiérrez 1248, Santa Fe Capital");
     lines.push(`Medio de pago: ${elements.paymentSelect.value === "efectivo" ? "Efectivo" : "Transferencia"}`);
     if (elements.paymentSelect.value === "efectivo" && elements.cashInput.value.trim()) {
@@ -741,14 +778,14 @@ function buildOrderMessage() {
 }
 
 function sendWhatsAppOrder() {
-    if (!state.cart.length || blockUnavailableOrder()) return;
+    if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
     saveCheckoutFields();
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildOrderMessage())}`,
         "_blank", "noopener");
 }
 
 async function copyOrder() {
-    if (!state.cart.length || blockUnavailableOrder()) return;
+    if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
     try {
         await navigator.clipboard.writeText(buildOrderMessage());
         showToast("Pedido copiado");

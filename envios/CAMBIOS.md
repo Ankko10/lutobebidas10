@@ -1,0 +1,66 @@
+# Registro de cambios
+
+Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
+
+## 26/12/2026: teléfono del cliente y combos, pedido por Uriel
+
+- La página de pedidos exige el teléfono solo si es envío. Sin él no deja mandar ni copiar. Viaja en el mensaje como "Teléfono: 3425550147", y Envíos lo lee de ahí.
+- En Envíos el teléfono está a la vista al cargar (no es obligatorio) y el local puede llamar desde el detalle. El cadete ya podía llamar.
+- Los productos se muestran con "2x" y los combos van enmarcados. Es combo si el nombre tiene "+" o dice combo o promo.
+- Aprendido: un número sin característica se toma como de Santa Fe (342), y se aceptan 0, 15 y 54. Prueba: `pruebas/telefono.js`.
+
+## 25/12/2026: precio del envío, pedido por Uriel
+
+- Casilla "Precio del envío" con el recomendado en gris. Vacía, se cobra el recomendado; con 0, es sin cargo.
+- Escala: menos de 15 cuadras $3.000 y de 15 a 30 $4.000 (dichos por Uriel); después $1.000 más cada 15 cuadras (definido por Claude). Está en `precio()` de `mapa.js`.
+- Las cuadras se cuentan de a 100 metros, por calle y por el camino más corto desde el local, sin mirar las manos.
+- El total del catálogo no trae el envío: se suma aparte, y el cadete cobra y rinde todo junto. Si el mensaje dice "con envío" al lado del total, no se suma otra vez.
+- Un pedido cargado antes de este cambio queda sin envío. Prueba: `pruebas/precio.js`.
+
+## 25/12/2026: elegir a dónde ir, pedido por Uriel
+
+- Antes del usuario y la contraseña se elige Envíos, Catálogo o Editor del catálogo. Con la sesión abierta se entra directo a Envíos.
+- El editor es otra página y mantiene su propia contraseña.
+
+## 25/12/2026: correcciones pedidas por Uriel
+
+- "En efectivo" solo aparece si hay plata cobrada: un $0 en las tarjetas vacías confundía.
+- El historial (Terminados, Hechos y Otro día) muestra solo lo entregado. Lo borrado o cancelado en camino no aparece. Lo cancelado se sigue guardando 90 días en la base, pero no se muestra.
+- Aprendido: no mostrar cifras en cero que no ayudan a decidir nada. Prueba: `pruebas/historial.js`.
+
+## 25/12/2026: revisión con herramientas abiertas
+
+Guías usadas, todas con licencia MIT. Se leyeron y se aplicaron sus reglas; no se copió código ni se agregó ninguna dependencia.
+
+| Guía | Versión | Para qué sirvió |
+|---|---|---|
+| [emilkowalski/skills](https://github.com/emilkowalski/skills) | 82d613b | Sensación de app en el celular, movimiento y datos extremos |
+| [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines) | 434b7f9 | Reglas de formularios, textos y botones |
+| [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills) | afa8da9 | Velocidad y seguridad (no pidió cambios) |
+| [kishorkukreja/awesome-supply-chain](https://github.com/kishorkukreja/awesome-supply-chain) | be997b2 | Última milla: horario de llegada y aviso al cliente |
+| [upstash/redis-js](https://github.com/upstash/redis-js) | d7261e2 | Uso de la base (no pidió cambios) |
+
+Cambios:
+
+- Logística: cada parada del viaje muestra en cuánto llega, contando las entregas de antes (3 minutos cada una).
+- Logística: lo asignado después de que el cadete salió va al final, como "próxima salida". Antes se mezclaba con lo que ya llevaba encima.
+- Logística: la sugerencia de cadete cuenta que tiene que terminar y volver al local a buscar el pedido.
+- Logística: el local puede avisar la demora también a los clientes que siguen; el WhatsApp del cadete se abre con el mensaje escrito.
+- Diseño: un texto largo sin espacios (un link pegado) ya no desborda la pantalla. Montos de siete cifras entran en su lugar.
+- Diseño: cambiar de sección es más rápido (de 0,6 a 0,4 segundos como máximo). Mantener apretado un botón ya no selecciona el texto.
+- Sistema: si se cierra un pedido a medio cargar, aparece "Seguir" y no se pierde lo escrito.
+- Sistema: un aviso repetido del mismo pedido vuelve a sonar. En Android el teclado ya no tapa el botón de guardar.
+
+Descartado, con el motivo:
+
+- Cambiar el orden de entrega para priorizar al que más espera: en 1.500 viajes simulados con el mapa real, las entregas de más de 45 minutos bajaban de 43,6 % a 43,1 % y el recorrido se alargaba.
+- Firma o foto de entrega, horarios a elección y puntos de retiro: agregan pasos que nadie pidió.
+- Lectura desde copias regionales de la base: hay un solo local.
+
+Aprendido:
+
+- Probar siempre con un link pegado, 600 letras sin espacios y montos de siete cifras: `pruebas/exigida.js`.
+- Mirar las capturas aunque las pruebas pasen: el primer arreglo de textos largos partía "Terminados" en dos renglones.
+- Un pedido con `sale` es el que el cadete lleva encima. Orden, demora y sugerencia tienen que distinguirlo.
+- Sin ubicación o antes de salir no se muestra ninguna demora.
+- Las demoras son estimadas con velocidades fijas por tipo de calle. Falta compararlas con viajes reales.
