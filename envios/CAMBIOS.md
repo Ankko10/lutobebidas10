@@ -2,6 +2,10 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 26/12/2026 (noche): una sola barra para la dirección, pedido por Uriel
+
+- Al abrir "Pedido nuevo" se ve solo "Dirección o mensaje". El mapa aparece cuando hay una dirección y "Dirección" al tocar Corregir, al editar o si el mensaje no se entendió.
+
 ## 26/12/2026 (noche): escribir la dirección o pegar el mensaje, pedido por Uriel
 
 - El primer cuadro muestra en gris "San Martín 2500 / o copiar mensaje de wsp" y se llama "Dirección o mensaje".

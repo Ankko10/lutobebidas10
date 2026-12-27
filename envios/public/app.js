@@ -448,6 +448,8 @@ function llenar(o) { $("fs").value = dir(o); $("fi").value = o.items; $("ft").va
 // con todo: los campos completos. Sin todo: un resumen de lo que se entendió y sólo los campos que faltan.
 function mostrar(todo) {
   for (const k in falla) $(k).hidden = !todo && !falla[k]();
+  // una sola barra para la dirección: mientras está la primera, "Dirección" y el mapa esperan (salvo que el mensaje no se haya entendido)
+  const sola = !$("pega").hidden && $("av").hidden; if (sola) $("dir").hidden = true; $("mf").hidden = $("tip").hidden = sola;
   $("telef").hidden = !todo && !!val("fl"); $("mas").hidden = !todo; $("res").hidden = todo;
   if (!todo) resumen();
 }
@@ -457,7 +459,8 @@ function resumen() {
 function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue nadie
   const r = Leer(t); if (!r || (!r.calle && !r.items)) { if (!solo) { $("av").hidden = false; $("av").textContent = "No parece un pedido. Completá los datos abajo."; } mostrar(true); return; }
   leido = t;
-  llenar({ ...r, cob: r.pago === "" ? "" : +r.pago }); ubica(); $("pega").hidden = true; mostrar(false);
+  // lo que ya se había completado a mano no se borra si el mensaje no lo trae
+  llenar({ ...r, items: r.items || val("fi"), total: r.total || plata("ft"), con: r.con || plata("fc"), ref: r.ref || val("fr"), nom: r.nom || val("fn"), tel: r.tel || val("fl"), envio: r.envio ?? val("fe"), cob: r.pago === "" ? val("fp") : +r.pago }); ubica(); $("pega").hidden = true; mostrar(false);
   const f = Object.values(falla).map((x) => x()).filter(Boolean); $("av").textContent = [r.retiro ? "Este pedido es para retirar en el local." : "", ...f].filter(Boolean).join(" "); $("av").hidden = !$("av").textContent;
 }
 let leido = "", claveNueva = "", guardado = false;
@@ -487,7 +490,7 @@ $("dlg").addEventListener("close", () => { if (guardado) { guardado = false; ret
 $("fd").addEventListener("click", async () => { if ($("fd").textContent === "Borrar") { $("fd").textContent = "¿Seguro? Tocá de nuevo"; return; } if (await hacer("borrar", { id: ed }, "Pedido borrado")) $("dlg").close(); else $("er").textContent = $("toast").firstElementChild.textContent; });
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); if ($("fg").disabled) return;
-  for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; $(k).hidden = false; return; } }
+  for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; if (k === "dir" && $("mf").hidden) $("fw").focus(); else $(k).hidden = false; return; } }
   $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, envio: envio(), ...pt };
   $("fg").disabled = true; ++turno;
   try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); guardado = $("dlg").open; $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
