@@ -2,6 +2,13 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 27/12/2026: una cuenta en un solo celular, pedido por Uriel
+
+- Si la cuenta está abierta, el segundo celular no entra y ve por qué. Se libera al tocar Salir en el primero; sin señal, Salir avisa y no cierra a medias.
+- Celular perdido (definido por Claude): el local cierra la sesión del cadete desde Cadetes, y ese celular deja de recibir avisos. Toda cuenta sin uso durante 12 horas se puede tomar desde otro (`HORAS_LIBRE` en `api/index.js`).
+- Las sesiones abiertas antes de este cambio siguen: con cada cuenta queda el primer celular que abra la app.
+- Aprendido: al abrir, la app manda varios pedidos juntos; si dos anotan la misma sesión a la vez, el segundo tiene que volver a leer antes de rechazar. En iPhone, Safari y la app instalada cuentan como dos lugares distintos. Prueba: `pruebas/sesion.js`.
+
 ## 26/12/2026: teléfono del cliente y combos, pedido por Uriel
 
 - La página de pedidos exige el teléfono solo si es envío. Sin él no deja mandar ni copiar. Viaja en el mensaje como "Teléfono: 3425550147", y Envíos lo lee de ahí.

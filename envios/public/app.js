@@ -9,12 +9,14 @@ let S = null, mapa, mf, listo = null, tab = "", barra = "", ultimo = "", pt = nu
 let gps = { on: false, id: null, pos: null, err: "" }, lock = null, audio = null, vistos = null, hist = null;
 
 // ---------- comunicación ----------
+// número propio de este celular: si se corta la señal justo al entrar, puede volver a entrar sin quedar bloqueado
+const celu = () => { let k = lee("luto:celu"); if (!k) { k = nuevaClave(); guarda("luto:celu", k); } return k; };
 async function api(a, d = {}) {
   let r;
-  try { r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a, ...d }), signal: AbortSignal.timeout?.(12000) }); } catch { throw Object.assign(new Error("Sin conexión. Revisá internet."), { red: true }); }
+  try { r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a, ...(a === "entrar" || a === "estado" ? { cel: celu() } : {}), ...d }), signal: AbortSignal.timeout?.(12000) }); } catch { throw Object.assign(new Error("Sin conexión. Revisá internet."), { red: true }); }
   const j = await r.json().catch(() => null);
   if (!j) throw Object.assign(new Error("El servidor no responde. Probá de nuevo."), { red: true }); // contestó otra página (sin datos, wifi con clave): no es un rechazo
-  if (r.status === 401 && a !== "entrar") { fuera(); throw new Error(j.error); }
+  if (r.status === 401 && a !== "entrar") { fuera(); if (j.error !== "Entrá con tu usuario.") { puerta(true); $("le").textContent = j.error; } throw new Error(j.error); }
   if (!r.ok) throw Object.assign(new Error(j.error), { red: r.status >= 500 });
   return j;
 }
@@ -128,7 +130,8 @@ $("login").addEventListener("submit", async (e) => {
   try { await dentro(await api("entrar", { u: $("lu").value, p: $("lp").value })); } catch (x) { $("le").textContent = x.message; }
   $("lb").disabled = false;
 });
-$("salir").addEventListener("click", async () => { if (faltan.length) { mandar(); return toast("Hay cambios sin mandar. Esperá a tener señal para salir."); } await borrarAvisos(); if (gps.on) await hacer("gps", { on: false }); try { await api("salir"); } catch { /* igual sale */ } fuera(); });
+$("salir").addEventListener("click", async () => { if (faltan.length) { mandar(); return toast("Hay cambios sin mandar. Esperá a tener señal para salir."); } await borrarAvisos(); if (gps.on) await hacer("gps", { on: false }); if (!S) return;
+  try { await api("salir"); } catch { mirar(); return toast("Sin señal no se puede cerrar la sesión. Probá de nuevo."); } fuera(); });
 
 // ---------- GPS del cadete ----------
 const aXY = (c) => ({ x: Math.round((c.longitude - M.lon) * M.kx), y: Math.round((M.lat - c.latitude) * M.ky) });
@@ -266,7 +269,7 @@ const L_ = {
   cadetes: () => S.c.map((C, c) => {
     const l = cola(c), a = activo(c), plata = efectivo(c), hechos = S.o.filter((o) => o.cad === c && o.st === "ok").length, viejo = C.t && Date.now() - desfase - C.t > 9e4;
     const e = a ? a.st === "llego" ? "Está en " + dir(a) : `Va a ${dir(a)}${C.on && C.t && mapa ? ", llega en " + corto(falta(c, a)) : ""}` : l.length ? "Todavía no salió" : C.on ? "Libre" : "Sin conectar";
-    return `<div class="caj" style="--c:${C.on ? COL[c] : "var(--mut)"}"><div class="cab"><span class="nu">${I("moto")}</span><div class="tx"><b>Cadete ${c + 1}</b><span class="li">${esc(e)}</span>${C.on ? `<span class="es">${!C.t ? "Buscando su ubicación" : viejo ? "Visto por última vez " + hora(C.t + desfase) : "Ubicación en vivo"}</span>` : ""}</div></div><div class="nus"><span><b>${l.length}</b>por entregar</span><span><b>${hechos}</b>${hechos === 1 ? "entregado" : "entregados"}</span>${plata ? `<span><b>${$$(plata)}</b>en efectivo</span>` : ""}</div>${plata && !l.length ? B("rinde", c, "Recibí " + $$(plata), "g") : ""}</div>`;
+    return `<div class="caj" style="--c:${C.on ? COL[c] : "var(--mut)"}"><div class="cab"><span class="nu">${I("moto")}</span><div class="tx"><b>Cadete ${c + 1}</b><span class="li">${esc(e)}</span>${C.on ? `<span class="es">${!C.t ? "Buscando su ubicación" : viejo ? "Visto por última vez " + hora(C.t + desfase) : "Ubicación en vivo"}</span>` : ""}</div></div><div class="nus"><span><b>${l.length}</b>por entregar</span><span><b>${hechos}</b>${hechos === 1 ? "entregado" : "entregados"}</span>${plata ? `<span><b>${$$(plata)}</b>en efectivo</span>` : ""}</div>${plata && !l.length ? B("rinde", c, "Recibí " + $$(plata), "g") : ""}${C.ses ? B("cortar", c, "Cerrar su sesión", "fino") : ""}</div>`;
   }).join(""),
   fin() {
     const f = S.o.filter((o) => o.st === "ok").sort((a, b) => b.h - a.h); // lo cancelado no va al historial
@@ -360,7 +363,7 @@ async function tocar(b) {
   if (!S || ocupado) return;
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
-  if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "obs" || a === "no") return motivo(o, a === "no");
+  if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "cortar") return cortar(+id); if (a === "obs" || a === "no") return motivo(o, a === "no");
   if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o.filter((x) => x.st === "ok") }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
@@ -382,6 +385,10 @@ const opc = (p, sin, act) => { return S.c.map((C, c) => { const n = cuantos(c, s
 function asignar(o) {
   $("d2t").textContent = "¿Quién lleva este pedido?"; $("d2b").innerHTML = `<p class="msg">${esc(dir(o))}</p><div class="asi">${opc(o, o.id, o.cad)}</div>`;
   $("d2b").onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; $("d2").close(); hacer("asignar", { id: o.id, cad: +b.dataset.c }, `Le llegó al cadete ${+b.dataset.c + 1}`); }; $("d2").showModal();
+}
+function cortar(c) {
+  $("d2t").textContent = `¿Cerrar la sesión del cadete ${c + 1}?`; $("d2b").innerHTML = `<p class="tip">Sirve si perdió el celular o dejó la cuenta abierta. Sus pedidos quedan como están y puede entrar desde otro.</p><button type="button" class="p" data-s>Sí, cerrar su sesión</button>`;
+  $("d2b").onclick = (e) => { if (e.target.closest("[data-s]")) { $("d2").close(); hacer("cortar", { c }, `Sesión del cadete ${c + 1} cerrada`); } }; $("d2").showModal();
 }
 function motivo(o, no) {
   const L = no ? ["No atiende nadie", "Dirección equivocada", "No quiso el pedido", "No tenía la plata"] : ["No contesta, estoy esperando", "Falta un producto", "Producto equivocado o roto", "Pagó de otra forma"];
