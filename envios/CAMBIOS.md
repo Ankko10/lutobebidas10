@@ -80,3 +80,7 @@ Aprendido:
 - Un pedido con `sale` es el que el cadete lleva encima. Orden, demora y sugerencia tienen que distinguirlo.
 - Sin ubicación o antes de salir no se muestra ninguna demora.
 - Las demoras son estimadas con velocidades fijas por tipo de calle. Falta compararlas con viajes reales.
+
+## 2026-12-27: links del catálogo
+
+- "Catálogo" y "Editor del catálogo" abren https://lutobebidas.vercel.app, también al compartir. El link de github.io sigue activo.
