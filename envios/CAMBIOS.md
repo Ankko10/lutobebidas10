@@ -2,6 +2,11 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 26/12/2026 (noche): escribir la dirección o pegar el mensaje, pedido por Uriel
+
+- El primer cuadro muestra en gris "San Martín 2500 / o copiar mensaje de wsp" y se llama "Dirección o mensaje".
+- Antes leía letra por letra: al escribir "San Martín 25" se cerraba con la altura incompleta. Ahora lo pegado se lee al instante y lo escrito, al tocar Enter o salir del cuadro. Prueba: `pruebas/escribir.js`.
+
 ## 27/12/2026: una cuenta en un solo celular, pedido por Uriel
 
 - Si la cuenta está abierta, el segundo celular no entra y ve por qué. Se libera al tocar Salir en el primero; sin señal, Salir avisa y no cierra a medias.

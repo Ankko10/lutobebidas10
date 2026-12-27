@@ -462,7 +462,7 @@ function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue 
 }
 let leido = "", claveNueva = "", guardado = false;
 function abrir(o, t) {
-  leido = ""; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
+  leido = ""; antes = 0; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
   ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom);
   $("dt").textContent = o ? "Editar pedido" : "Pedido nuevo"; $("pega").hidden = !!o; $("fd").hidden = !o; $("fd").textContent = "Borrar";
   pagar(""); if (o) llenar({ ...o, envio: o.envio || 0 });
@@ -470,7 +470,16 @@ function abrir(o, t) {
   mostrar(true); if (t) interpretar(t, true); $("fx").focus({ focusVisible: false });
 }
 $("fs").addEventListener("change", ubica);
-$("fw").addEventListener("input", () => { if (val("fw")) interpretar(val("fw")); });
+// lo pegado se interpreta al instante; lo escrito a mano, recién al terminar (Enter o salir del cuadro), para no cortar una dirección por la mitad
+let antes = 0;
+$("fw").addEventListener("input", (e) => { const n = $("fw").value.length, pegado = e.inputType === "insertFromPaste" || n - antes > 14; antes = n; if (pegado && val("fw")) interpretar(val("fw")); });
+function escrito() {
+  const t = val("fw"); if (!t || $("pega").hidden) return; const r = Leer(t);
+  if (r && (r.calle || r.items) || t.length > 60 || t.includes("\n")) return interpretar(t);
+  $("fs").value = t; $("pega").hidden = true; $("av").hidden = true; mostrar(true); ubica(); // una calle sin altura o que no está en el mapa: pasa a Dirección
+}
+$("fw").addEventListener("change", escrito);
+$("fw").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); escrito(); } });
 $("rc").addEventListener("click", () => mostrar(true));
 $("fx").addEventListener("click", () => $("dlg").close());
 // si se cierra sin querer (o con el botón de volver del celular), lo escrito no se pierde
