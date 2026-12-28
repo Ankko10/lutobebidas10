@@ -1,5 +1,5 @@
 {
-  "buildCommand": "rm -rf salida && mkdir salida && cp -r index.html admin.html script.js styles.css seguir.html seguir.js letra.woff2 img salida/",
+  "buildCommand": "rm -rf salida && mkdir salida && cp -r index.html admin.html script.js styles.css seguir.html seguir.js letra.woff2 img salida/ && sed -i \"s/?v=[0-9]*/?v=$(cat index.html script.js styles.css|md5sum|cut -c1-10)/\" salida/index.html",
   "outputDirectory": "salida",
   "rewrites": [
     {
