@@ -2,6 +2,11 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 28/12/2026: la cuenta del local se libera a la hora, pedido por Uriel
+
+- La cuenta del local se puede tomar desde otro celular después de 1 hora sin uso (antes 12). Las de los cadetes siguen en 12 horas (`horasLibre` en `api/index.js`).
+- Tener la app abierta a la vista cuenta como uso. La última vez de uso se anota cada 5 minutos (antes 30), para que la hora sea real. Prueba: `pruebas/sesion.js`.
+
 ## 28/12/2026: el seguimiento, separado del panel, pedido por Uriel
 
 - El link del cliente pasa a https://lutobebidas.vercel.app/p/<código>: borrando el final se llega al catálogo, no al ingreso. Los links ya enviados se redirigen.
@@ -29,7 +34,7 @@ Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descarta
 ## 27/12/2026: una cuenta en un solo celular, pedido por Uriel
 
 - Si la cuenta está abierta, el segundo celular no entra y ve por qué. Se libera al tocar Salir en el primero; sin señal, Salir avisa y no cierra a medias.
-- Celular perdido (definido por Claude): el local cierra la sesión del cadete desde Cadetes, y ese celular deja de recibir avisos. Toda cuenta sin uso durante 12 horas se puede tomar desde otro (`HORAS_LIBRE` en `api/index.js`).
+- Celular perdido (definido por Claude): el local cierra la sesión del cadete desde Cadetes, y ese celular deja de recibir avisos. Toda cuenta sin uso durante 12 horas se puede tomar desde otro (la del local, 1 hora desde el 28/12).
 - Las sesiones abiertas antes de este cambio siguen: con cada cuenta queda el primer celular que abra la app.
 - Aprendido: al abrir, la app manda varios pedidos juntos; si dos anotan la misma sesión a la vez, el segundo tiene que volver a leer antes de rechazar. En iPhone, Safari y la app instalada cuentan como dos lugares distintos. Prueba: `pruebas/sesion.js`.
 
