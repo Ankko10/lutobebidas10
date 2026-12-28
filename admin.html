@@ -47,6 +47,7 @@
             border-radius: 10px;
             outline: none;
         }
+        .select option { background: var(--card-soft); color: var(--text); }
         .input:focus, .select:focus { border-color: var(--green); }
         .input[readonly] { color: var(--red); font-weight: 600; }
         .btn {
@@ -322,6 +323,7 @@
 
             <label class="label" for="f-category">Categoría *</label>
             <select id="f-category" class="select" required></select>
+            <button id="f-category-retry" class="btn btn-small" type="button" style="margin-top:8px" hidden>Volver a cargar las categorías</button>
             <input id="f-category-new" class="input" type="text" maxlength="60" placeholder="Nombre de la nueva categoría" style="margin-top:8px" hidden>
 
             <label class="label" for="f-price">Precio</label>
@@ -379,6 +381,7 @@
             categories: [],          // [{ name, count }] desde la planilla
             extraCategories: loadExtraCategories(), // agregadas en el panel, aún sin productos
             editingId: null,         // null = producto nuevo
+            loadStatus: "loading",   // "loading" | "ready" | "error"
             busy: false
         };
 
@@ -450,6 +453,8 @@
         }
 
         async function loadData() {
+            state.loadStatus = "loading";
+            renderCategoryOptions();
             showStatus("Cargando productos…");
             try {
                 // GET sin headers personalizados (petición "simple", sin preflight).
@@ -461,10 +466,13 @@
                 const existing = new Set(state.categories.map((c) => c.name));
                 state.extraCategories = state.extraCategories.filter((c) => !existing.has(c));
                 saveExtraCategories();
+                state.loadStatus = "ready";
                 renderAll();
                 hideStatus();
                 return true;
             } catch (error) {
+                state.loadStatus = "error";
+                renderCategoryOptions();
                 showStatus(`No se pudieron cargar los productos: ${error.message}`, "error");
                 return false;
             }
@@ -554,6 +562,7 @@
 
         function renderAll() {
             renderCategoryFilter();
+            renderCategoryOptions();
             renderProducts();
             renderCategories();
         }
@@ -640,17 +649,32 @@
 
         $("new-product").addEventListener("click", () => openModal(null));
 
+        /**
+         * Categorías existentes + opción de crear una nueva. Se vuelve a llamar
+         * cuando llegan los datos: la planilla tarda unos segundos y el formulario
+         * puede estar abierto desde antes. Conserva lo que ya estaba elegido.
+         */
+        function renderCategoryOptions(selected = $("f-category").value) {
+            const names = allCategoryNames();
+            const placeholder = names.length || state.loadStatus === "ready" ? "Elegí una categoría…"
+                : state.loadStatus === "error" ? "No se pudieron cargar las categorías"
+                : "Cargando categorías…";
+            const select = $("f-category");
+            select.innerHTML = `<option value="">${placeholder}</option>` +
+                names.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
+                `<option value="${NEW_CATEGORY_OPTION}">+ Nueva categoría…</option>`;
+            select.value = selected === NEW_CATEGORY_OPTION || names.includes(selected) ? selected : "";
+            $("f-category-retry").hidden = state.loadStatus !== "error";
+        }
+
+        $("f-category-retry").addEventListener("click", loadData);
+
         function openModal(product) {
             state.editingId = product ? product.id : null;
             $("modal-title").textContent = product ? "Editar producto" : "Nuevo producto";
 
-            // Categorías existentes + opción de crear una nueva.
-            const select = $("f-category");
-            select.innerHTML = `<option value="">Elegí una categoría…</option>` +
-                allCategoryNames().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
-                `<option value="${NEW_CATEGORY_OPTION}">+ Nueva categoría…</option>`;
             const currentCategory = product ? product.category : ($("filter-category").value !== "todas" ? $("filter-category").value : "");
-            select.value = currentCategory;
+            renderCategoryOptions(currentCategory);
             $("f-category-new").hidden = true;
             $("f-category-new").value = "";
 
