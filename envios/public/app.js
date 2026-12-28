@@ -35,12 +35,12 @@ const termina = (o, st, d) => { o.st = st; o.h = d.h; const s = by(d.sig); if (s
 const EFECTO = {
   ir(o, d) { const sigue = !!activo(S.yo.c); otros(o.id).forEach((x) => { if (x.st !== "pend" || !sigue) { x.st = "pend"; x.sale = 1; } }); o.st = "camino"; o.sale = 1; },
   llegue(o) { if (o.st === "camino") o.st = "llego"; },
-  ok(o, d) { termina(o, "ok", d); },
+  ok(o, d) { if (o.cob && d.med) o.cob = d.med; termina(o, "ok", d); },
   no(o, d) { o.mot = d.t; termina(o, "no", d); },
   reabrir(o) { otros(o.id).forEach((x) => { x.st = "pend"; }); o.st = "llego"; o.h = 0; o.mot = ""; },
   obs(o, d) { if (!o.obs.some((x) => x.k === d.k)) o.obs.push({ t: d.t, h: d.h, k: d.k }); },
   visto(o, d) { o.obs.slice(0, d.n ?? 99).forEach((x) => { x.v = 1; }); },
-  verif(o) { if (o.cob === 2) o.cob = 0; },
+  verif(o, d) { o.cob = 0; o.bil = d.bil; o.total = o.total || d.total || 0; },
   cerrar(o) { if (o.st === "no") o.cerr = true; },
   asignar(o, d) { o.cad = d.cad; o.st = d.cad < 0 ? "sin" : "pend"; o.h = 0; o.mot = ""; delete o.cerr; delete o.sale; },
   rinde(_, d) { S.o.forEach((x) => { if (d.ids ? d.ids.includes(x.id) : x.cad === d.c && x.st === "ok" && x.cob === 1) x.rend = 1; }); },
@@ -99,6 +99,7 @@ async function mirar() {
 }
 // seguido cuando hay algo en la calle; tranquilo cuando no, porque los avisos despiertan la página
 function ritmo() {
+  if (S.yo.rol === "jefe") return 20000;
   if (S.yo.rol === "local") return S.c.some((_, c) => activo(c)) ? 5000 : avisos ? 15000 : 9000;
   return activo(S.yo.c) ? 12000 : avisos ? 30000 : 20000;
 }
@@ -111,7 +112,7 @@ async function dentro(j) {
   faltan = lee(cajon(j.yo)) || [];
   recibir(j, ++turno); // la lista aparece ya; el mapa se suma cuando termina de bajar
   if (j.yo.rol === "cadete") encender();
-  reloj = setTimeout(mirar, 3000); mandar(); anotar();
+  reloj = setTimeout(mirar, 3000); mandar(); if (j.yo.rol === "jefe") { if (tab !== "dia") traer(); return; } anotar();
   try { await mapear(); } catch { red("No se pudo cargar el mapa. Recargá la página."); }
 }
 function mapear() {
@@ -157,6 +158,7 @@ async function llegada() { const o = S && S.o.find((x) => x.st === "camino"), p 
 function suena() { try { navigator.vibrate && navigator.userActivation?.hasBeenActive && navigator.vibrate([200, 100, 200]); } catch { /* nada */ } try { audio && [0, .25].forEach((t) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .2; o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); }); } catch { /* nada */ } }
 const alertas = () => S.o.flatMap((o) => o.obs.filter((x) => !x.v).map((x) => ({ o, ...x }))).sort((a, b) => b.h - a.h);
 function avisar() {
+  if (S.yo.rol === "jefe") return;
   const k = S.yo.rol === "local" ? alertas().map((a) => "a" + a.o.id + "-" + a.h).concat(S.o.filter((o) => o.st === "no" && !o.cerr).map((o) => "n" + o.id + "-" + o.h)) : S.o.filter(vivo).map((o) => "p" + o.id);
   if (vistos && k.some((x) => !vistos.has(x)) && !document.hidden) { suena(); if (S.yo.rol === "cadete") toast("Te llegó un pedido nuevo"); }
   vistos = new Set([...(vistos || []), ...k]);
@@ -174,7 +176,7 @@ if ("serviceWorker" in navigator) {
   document.addEventListener("visibilitychange", () => { if (document.hidden ? cambio && !document.querySelector("dialog[open]") : false) location.reload(); else if (!document.hidden && reg && Date.now() - miro > 18e5) { miro = Date.now(); reg.update().catch(() => {}); } });
 }
 async function anotar(pedir) {
-  if (!puede() || !S) return;
+  if (!puede() || !S || S.yo.rol === "jefe") return;
   try {
     const p = pedir ? await Notification.requestPermission() : Notification.permission;
     if (p !== "granted") { if (pedir) { toast("Los avisos quedaron apagados."); pintar(); } return; }
@@ -219,8 +221,9 @@ function sugerir(p, sin) { // el cadete conectado que lo entregaría antes
   return b;
 }
 const min = (t) => { const m = Math.max(1, Math.round(t / 60)); return m === 1 ? "1 minuto" : m + " minutos"; };
+const sinVer = (o) => o.cob === 2 || o.cob === 0 && !o.bil && S.yo.rol === "local"; // transferencia sin billetera confirmada
 const todo = (o) => o.total + (o.envio || 0); // lo que paga el cliente: productos más envío
-const pago = (o) => o.cob === 1 ? "Cobrar " + $$(todo(o)) + (o.con > todo(o) ? `, paga con ${$$(o.con)} (vuelto ${$$(o.con - todo(o))})` : " en efectivo") : o.cob === 2 ? "Transferencia sin verificar" : "Ya pagó";
+const pago = (o) => o.cob === 1 ? "Cobrar " + $$(todo(o)) + (o.con > todo(o) ? `, paga con ${$$(o.con)} (vuelto ${$$(o.con - todo(o))})` : " en efectivo") : sinVer(o) ? "Transferencia sin verificar" : "Ya pagó" + (S.yo.rol === "local" && o.bil ? " por " + S.bils[o.bil] : "");
 const conEnvio = (o) => o.envio && (o.cob === 1 || S.yo.rol === "local") ? `<small>${o.cob === 1 ? "Incluye" : "Envío:"} ${$$(o.envio)}${o.cob === 1 ? " de envío" : ""}</small>` : "";
 // cada renglón con su cantidad ("2x"); los combos van enmarcados para que no se pasen por alto
 const CANT = /^(\d{1,2})(?:\s*x)?\s+(?!up\b|kg\b|lts?\b|litros?\b)(?=\S)/i, COMBO = /\+|\b(combo|promo)/i;
@@ -236,7 +239,7 @@ const wa = (o, q, t) => { const d = telefono(o); return d ? `<a class="btn" targ
 // ---------- pantallas ----------
 const I = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const linea = (o) => esc(o.items.split("\n").map((x) => x.trim().replace(CANT, "$1x ")).join(", "));
-const cobro = (o) => o.cob === 1 ? $$(todo(o)) : o.cob === 2 ? '<em class="ojo">Transferencia</em>' : "Pagado";
+const cobro = (o) => o.cob === 1 ? $$(todo(o)) : sinVer(o) ? '<em class="ojo">Transferencia</em>' : "Pagado";
 const hace = (o) => { const m = Math.floor((Date.now() - desfase - o.t) / 6e4); return m < 1 ? "" : m < 60 ? `, hace ${m} min` : `, hace ${Math.floor(m / 60)} h ${m % 60} min`; };
 const corto = (t) => Math.max(1, Math.round(t / 60)) + " min";
 const efectivo = (c) => S.o.filter((o) => o.cad === c && o.st === "ok" && o.cob === 1 && !o.rend).reduce((s, o) => s + todo(o), 0);
@@ -255,15 +258,17 @@ function ped(o, n) {
   const p = PASO[o.st];
   return `<button type="button" class="ped" data-a="ver" data-id="${o.id}" style="--c:${o.cad >= 0 && p !== undefined ? COL[o.cad] : "var(--mut)"}"><span class="nu">${n || I(o.st === "ok" ? "ok" : o.st === "no" ? "no" : "bolsa")}</span><span class="tx"><b>${esc(dir(o))}</b><span class="li">${linea(o)}</span><span class="es${tarda(o) ? " tarde" : ""}">${estado(o)}</span></span><span class="pl">${cobro(o)}</span>${p ? `<span class="pr" aria-hidden="true" style="--a:${[0, 0, 55, 100][p]}%">${I("reparto")}</span>` : ""}</button>`;
 }
+const porVer = () => S.o.filter((o) => o.st === "ok" && sinVer(o)); // ya entregados y todavía sin saber si la plata llegó
 const sinCad = () => S.o.filter((o) => o.st === "sin"), fallidos = () => S.o.filter((o) => o.st === "no" && !o.cerr);
 const L_ = {
   pedidos() {
     const si = sinCad(), en = S.c.flatMap((_, c) => cola(c).map((o, i) => [o, i + 1]));
     let h = invita() + alertas().map((a) => `<div class="al"><p><b>${a.o.cad >= 0 ? "Cadete " + (a.o.cad + 1) + ": " : ""}${esc(a.t)}</b><br>${esc(dir(a.o))}, ${hora(a.h)}</p>${B("visto", a.o.id, "Visto")}</div>`).join("");
     h += fallidos().map((o) => `<div class="al"><p><b>No se entregó: ${esc(o.mot)}</b><br>${esc(dir(o))}</p><div class="row">${B("asignar", o.id, "Mandar de nuevo")}${B("cerrar", o.id, "Dejar cancelado")}</div></div>`).join("");
+    const ve = porVer(); if (ve.length) h += `<h2>Entregados sin verificar el pago</h2>` + ve.map((o) => `<div class="con">${ped(o)}${B("bille", o.id, "Transferencia recibida")}</div>`).join("");
     if (si.length) h += `<h2>Sin cadete</h2>` + si.map((o) => `<div class="con">${ped(o)}${B("asignar", o.id, "Asignar cadete", "p")}</div>`).join("");
     if (en.length) h += `<h2>En reparto<small>${en.length}</small></h2>` + en.map(([o, n]) => ped(o, n)).join("");
-    return si.length + en.length ? h : h + vacio("vaso", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
+    return si.length + en.length + ve.length ? h : h + vacio("vaso", "No hay pedidos", "Copiá el mensaje de WhatsApp y tocá el botón +.");
   },
   mapa: () => `<div class="hoja tres3">${S.c.map((C, c) => { const a = activo(c), l = cola(c); return `<button type="button" data-t="cadetes" style="--c:${C.on ? COL[c] : "var(--mut)"}"><b><i></i>Cadete ${c + 1}</b><small>${a ? a.st === "llego" ? "en domicilio" : C.on && C.t ? "llega en " + corto(falta(c, a)) : "en camino" : l.length ? l.length + (l.length === 1 ? " pedido" : " pedidos") : C.on ? "libre" : "sin conectar"}</small></button>`; }).join("")}</div>`,
   cadetes: () => S.c.map((C, c) => {
@@ -277,6 +282,43 @@ const L_ = {
     return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span>${cobrado ? `<span><b>${$$(cobrado)}</b>en efectivo</span>` : ""}</div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
   },
 };
+// ---------- ingresos (jefes) ----------
+// Lo recibido por cada medio incluye el envío, para poder compararlo con la billetera; los envíos se muestran aparte porque se arreglan con los cadetes.
+let per = null; // período traído: {t: sección, d: desde, n: días, ing}
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mueve = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), decir = (d) => +d.slice(8) + " de " + MESES[+d.slice(5, 7) - 1];
+const monto = (x) => x.p + x.e, nombre = (m) => m === "ef" ? "Efectivo" : S.bils[m] || m, vale = (l) => l.filter((x) => !x.x), suma = (l, f = monto) => l.reduce((s, x) => s + f(x), 0);
+function rango() { const h = S.dia; if (tab === "semana") return [mueve(h, -6), 7]; const m = per && per.t === "mes" ? per.d : h.slice(0, 8) + "01"; return [m, new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()]; }
+async function traer(v, b) {
+  if (tab === "dia" && !v) { per = null; return; }
+  const t = tab, [d, n] = !v ? (per = null, rango()) : t === "mes" ? [v + "-01", new Date(+v.slice(0, 4), +v.slice(5, 7), 0).getDate()] : [v, 1];
+  try { const j = await api("ingresos", { d, n }); if (!S || tab !== t) return; per = { t, d, n, ing: j.ing }; b?.focus(); pintar(); } catch (x) { toast(x.message); }
+}
+const actual = () => per && per.t === tab ? per.ing : tab === "dia" ? S.ing : null;
+function resumenIng(l) {
+  const v = vale(l), an = l.filter((x) => x.x), en = suma(v, (x) => x.e), dev = v.filter((x) => x.c);
+  const f = (k, n, t, c) => `<button type="button" class="fi" data-a="libro" data-id="${k}"><span><b>${n}</b><small>${c}</small></span><b>${t}</b></button>`, cant = (n, a, b) => n === 1 ? "1 " + a : n + " " + b;
+  return `<div class="caj"><div class="tot"><span>Ingresos sin envíos</span><b>${$$(suma(v) - en)}</b><small>${en ? `Entraron ${$$(suma(v))} en total. ${$$(en)} son de envíos.` : cant(v.length, "cobro", "cobros")}</small></div></div>`
+    + `<div class="caj filas">${[...Object.keys(S.bils), "ef"].map((m) => { const y = v.filter((x) => x.m === m); return f(m, esc(nombre(m)), $$(suma(y)), cant(y.length, "cobro", "cobros") + ", con envíos"); }).join("")}</div>`
+    + (dev.length ? `<div class="al"><p><b>Cancelados con la plata ya recibida: ${$$(suma(dev))}</b><br>${dev.map((x) => `Pedido ${x.n}, ${esc(nombre(x.m))}`).join(". ")}. Fijate si hay que devolverla.</p></div>` : "")
+    + (an.length ? `<div class="caj filas">${f("x", "Anulados y borrados", an.length, "No suman")}</div>` : "");
+}
+const J_ = {
+  dia() {
+    const otro = per && per.t === "dia", l = actual(), por = S.por, mano = S.mano.reduce((a, b) => a + b, 0);
+    let h = otro ? `<h2>${decir(per.d)}</h2>` : ""; h += resumenIng(l);
+    if (!otro) h += (por.length ? `<div class="caj filas"><div class="fi"><span><b>Transferencias por verificar</b><small>${por.length === 1 ? "1 pedido" : por.length + " pedidos"}, todavía no suman</small></span><b>${$$(suma(por))}</b></div></div>` : "") + (mano ? `<div class="caj filas"><div class="fi"><span><b>Efectivo que tienen los cadetes</b><small>Ya está contado en Efectivo</small></span><b>${$$(mano)}</b></div></div>` : "");
+    return h + `<p class="nota">El día va de 6 de la mañana a 6 de la mañana.</p><h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${otro ? per.d : ""}">${B("periodo", 0, "Buscar")}</div>`;
+  },
+  semana() { const l = actual(); return l ? resumenIng(l) + porDia(l) : '<p class="nota">Buscando…</p>'; },
+  mes() { const l = actual(); return l ? `<h2>${MESES[+per.d.slice(5, 7) - 1]} de ${per.d.slice(0, 4)}</h2>` + resumenIng(l) + porDia(l) + `<h2>Otro mes</h2><div class="par"><input type="month" id="fecha" aria-label="Mes" value="${per.d.slice(0, 7)}">${B("periodo", 0, "Buscar")}</div>` : '<p class="nota">Buscando…</p>'; },
+};
+const porDia = (l) => { const g = {}; vale(l).forEach((x) => { g[x.d] = (g[x.d] || 0) + x.p; }); const k = Object.keys(g).sort().reverse(); return k.length ? `<h2>Por día<small>sin envíos</small></h2><div class="caj filas">${k.map((d) => `<div class="fi"><span>${decir(d)}</span><b>${$$(g[d])}</b></div>`).join("")}</div>` : ""; };
+function libro(m) { // los cobros de una billetera, o lo anulado con su motivo
+  const l = (actual() || []).filter((x) => m === "x" ? x.x : x.m === m && !x.x).sort((a, b) => (b.xh || b.h) - (a.xh || a.h));
+  $("d2t").textContent = m === "x" ? "Anulados y borrados" : nombre(m); $("d2b").onclick = null;
+  $("d2b").innerHTML = l.length ? `<div class="filas">${l.map((x) => `<div class="fi"><span>Pedido ${x.n}${x.x ? (x.m ? ", " + esc(nombre(x.m)) : ", sin cobrar") : ""}<small>${tab === "dia" ? "" : decir(x.d) + ", "}${hora((x.xh || x.h) + desfase)}, ${esc(x.xq || x.q)}${x.e ? `, envío ${$$(x.e)}` : ""}${x.x ? "<br>" + esc(x.x) : ""}</small></span><b>${$$(monto(x))}</b></div>`).join("")}</div>` : '<p class="nota">No hay cobros.</p>'; $("d2").showModal();
+}
 const irA = (o) => `https://www.google.com/maps/dir/?api=1&destination=${(M.lat - o.y / M.ky).toFixed(6)},${(M.lon + o.x / M.kx).toFixed(6)}`;
 const boton = (o, n) => o.st !== "pend" ? B("ok", o.id, o.cob === 1 ? "Entregado, cobré " + $$(todo(o)) : "Entregado", "g xl") : B("ir", o.id, n > 1 ? `Salgo con los ${n} pedidos` : "Salgo", "p xl");
 const gpsMal = () => gps.pide ? `<div class="inv">${I("mapa")}<span>Activá la ubicación y, cuando pregunte, tocá Permitir.</span>${B("gps", 0, "Activar", "p")}</div>` : gps.no ? `<div class="al"><p><b>La ubicación está bloqueada</b><br>El local no puede ver por dónde vas.</p><div class="row">${B("gps", 0, "Probar de nuevo")}${B("gpsayuda", 0, "Cómo activarla")}</div></div>` : gps.err ? `<p class="msg">${esc(gps.err)}</p>` : "";
@@ -287,7 +329,7 @@ const C_ = {
     const va = o.st !== "pend", tel = o.tel && o.tel.replace(/[^\d+]/g, ""), d = telefono(o);
     return invita() + gpsMal() + `<div class="caj big" data-k="${o.id}" style="--c:${COL[c]}"><div class="frente"><span class="es">${o.st === "llego" ? "Llegaste" : va ? "Vas para acá" + (gps.pos && mapa ? ", " + corto(falta(c, o)) : "") : "Próxima entrega"}</span><b class="di">${esc(dir(o))}</b>${sub(o)}<div class="calle${o.st === "camino" ? " anda" : ""}" aria-hidden="true" style="--a:${{ camino: .45, llego: .84 }[o.st] || 0}">${I("reparto")}<svg class="ico meta"><use href="#i-mapa"/></svg></div></div>` +
       `<div class="acs">${mapa ? `<a target="_blank" rel="noopener" href="${irA(o)}">${I("ir")}Cómo llegar</a>` : ""}${tel ? `<a href="tel:${esc(tel)}">${I("tel")}Llamar</a>` : ""}${d ? `<a target="_blank" rel="noopener" href="https://wa.me/${d}${va ? "?text=" + encodeURIComponent(`Hola, soy el cadete de Luto Bebidas. ${o.st === "llego" ? "Estoy en la puerta con tu pedido." : "Voy en camino con tu pedido."}`) : ""}">${I("msj")}WhatsApp</a>` : ""}</div>` +
-      `<div class="it">${items(o)}</div><div class="pg">${pago(o)}${o.cob === 2 ? ", preguntá al local antes de entregar" : ""}${conEnvio(o)}</div>${obs(o)}${boton(o, l.length)}${va ? `<div class="row">${B("obs", o.id, "Observación")}${B("no", o.id, "Cancelado")}</div>` : ""}</div>` +
+      `<div class="it">${items(o)}</div><div class="pg">${pago(o)}${o.cob === 2 ? ", preguntá al local antes de entregar" : ""}${conEnvio(o)}</div>${obs(o)}${boton(o, l.length)}${va && o.cob && o.total ? B("okm", o.id, o.cob === 1 ? "Entregado, me transfirió" : "Entregado, cobré " + $$(todo(o)) + " en efectivo") : ""}${va ? `<div class="row">${B("obs", o.id, "Observación")}${B("no", o.id, "Cancelado")}</div>` : ""}</div>` +
       (l.length > 1 ? `<h2>Después<small>${l.length - 1}</small></h2>${l.slice(1).map((x, i) => `<div class="con">${ped(x, i + 2)}${B("ir", x.id, "Ir primero a este")}</div>`).join("")}` : "");
   },
   mapa() { const l = cola(S.yo.c), o = l[0]; return gpsMal() + (o ? `<div class="hoja"><div class="cab"><div class="tx"><b>${esc(dir(o))}</b><span class="li">${o.st === "camino" && gps.pos && mapa ? "A unos " + min(falta(S.yo.c, o)) : linea(o)}</span></div><a class="btn" target="_blank" rel="noopener" href="${mapa ? irA(o) : "#"}">${I("ir")}Cómo llegar</a></div>${boton(o, l.length)}</div>` : ""); },
@@ -299,7 +341,7 @@ const C_ = {
 function ver(o) {
   const t = vivo(o) ? demora(o) : null, v = S.yo.rol === "local" && (vivo(o) || o.st === "sin");
   $("d2t").textContent = dir(o);
-  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}${o.tel ? `<a class="btn" href="tel:${esc(o.tel.replace(/[^\d+]/g, ""))}">${I("tel")}Llamar al ${esc(o.tel)}</a>` : ""}<div class="it">${items(o)}</div><div class="pg">${pago(o)}${conEnvio(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : ""}${o.st !== "sin" && (o.st !== "pend" || t !== null) ? wa(o, "Avisar al cliente", `Hola, somos Luto Bebidas. Tu pedido ya ${o.st === "llego" ? "está en tu puerta" : "va en camino" + (t !== null ? ` y llega en unos ${min(t)}` : "")}.`) : ""}${o.cob === 2 ? B("verif", o.id, "Transferencia recibida") : ""}${B("ed", o.id, "Editar")}` : "");
+  $("d2b").innerHTML = `<span class="es">${estado(o)}</span>${sub(o)}${o.tel ? `<a class="btn" href="tel:${esc(o.tel.replace(/[^\d+]/g, ""))}">${I("tel")}Llamar al ${esc(o.tel)}</a>` : ""}<div class="it">${items(o)}</div><div class="pg">${pago(o)}${conEnvio(o)}</div>${o.mot ? `<div class="ref">${esc(o.mot)}</div>` : ""}${obs(o)}` + (v ? `${o.st === "sin" || o.st === "pend" ? B("asignar", o.id, o.st === "sin" ? "Asignar cadete" : "Cambiar cadete") : ""}${o.st !== "sin" && (o.st !== "pend" || t !== null) ? wa(o, "Avisar al cliente", `Hola, somos Luto Bebidas. Tu pedido ya ${o.st === "llego" ? "está en tu puerta" : "va en camino" + (t !== null ? ` y llega en unos ${min(t)}` : "")}.`) : ""}${B("ed", o.id, "Editar")}` : "") + (S.yo.rol === "local" && o.cob !== 1 && by(o.id) ? B("bille", o.id, sinVer(o) ? "Transferencia recibida" : "Cambiar billetera") : "");
   $("d2b").onclick = (e) => { const b = e.target.closest("[data-a]"); if (b) { $("d2").close(); tocar(b); } }; $("d2").showModal();
 }
 const LOC = () => ({ x: 0, y: 0, c: "#111", t: "L", local: true });
@@ -332,7 +374,7 @@ function animar(antes) {
   for (const [k, e] of claves()) { const y = antes.get(k), d = y === undefined ? 0 : y - e.offsetTop; if (y === undefined) e.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); else if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 260, easing: "ease-out" }); }
 }
 const ancho = matchMedia("(min-width:900px)"); ancho.addEventListener("change", () => S && pintar());
-const BARRA = { local: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], 0, ["cadetes", "moto", "Cadetes"], ["fin", "ok", "Terminados"]], cadete: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], ["fin", "ok", "Hechos"]] };
+const BARRA = { local: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], 0, ["cadetes", "moto", "Cadetes"], ["fin", "ok", "Terminados"]], cadete: [["pedidos", "bolsa", "Pedidos"], ["mapa", "mapa", "Mapa"], ["fin", "ok", "Hechos"]], jefe: [["dia", "plata", "Hoy"], ["semana", "fecha", "7 días"], ["mes", "fecha", "Mes"]] };
 const insignia = (n) => { try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no se puede */ } }; // número sobre el ícono de la app
 function fiesta() { // tilde grande al entregar; no frena los toques
   if (quieto.matches) return; const d = document.createElement("div"); d.id = "fiesta"; d.setAttribute("aria-hidden", "true"); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4 8-9"/></svg>'; document.body.append(d);
@@ -341,20 +383,20 @@ function fiesta() { // tilde grande al entregar; no frena los toques
 function pintar() {
   if (!S) return;
   if (!tab) try { tab = sessionStorage.getItem("luto:tab"); } catch { /* arranca en la primera */ }
-  if (!BARRA[S.yo.rol].some((x) => x && x[0] === tab)) tab = "pedidos";
+  if (!BARRA[S.yo.rol].some((x) => x && x[0] === tab)) tab = BARRA[S.yo.rol][0][0];
   const L = S.yo.rol === "local", dos = L && ancho.matches; if (dos && tab === "mapa") tab = "pedidos"; // en la compu el mapa está siempre a la vista
-  const m = $("main").classList; m.toggle("dos", dos); m.toggle("lleno", tab === "mapa"); $("otras").hidden = !L; $("quien").textContent = L ? "Local" : "Cadete " + (S.yo.c + 1);
-  const n = L ? alertas().length + fallidos().length + sinCad().length : S.o.filter(vivo).length; document.title = (n ? `(${n}) ` : "") + "Luto Envíos"; insignia(n);
+  const m = $("main").classList; m.toggle("dos", dos); m.toggle("lleno", tab === "mapa"); $("otras").hidden = !L; $("quien").textContent = L ? "Local" : S.yo.rol === "jefe" ? "Ingresos" : "Cadete " + (S.yo.c + 1);
+  const n = L ? alertas().length + fallidos().length + sinCad().length + porVer().length : S.o.filter(vivo).length; document.title = (n ? `(${n}) ` : "") + "Luto Envíos"; insignia(n);
   const nav = BARRA[S.yo.rol].filter((x) => !x || !dos || x[0] !== "mapa").map((x) => x ? `<button type="button" data-t="${x[0]}" ${x[0] === tab ? 'aria-current="page"' : ""}>${I(x[1])}<span>${x[2]}</span>${x[0] === "pedidos" && n ? `<em>${n}</em>` : ""}</button>` : `<button type="button" class="mas" data-a="pegar" data-id="0" aria-label="Cargar pedido">${I("mas")}</button>`).join("");
   if (nav !== barra) { const f = $("barra").contains(document.activeElement) && document.activeElement.dataset.t; barra = nav; $("barra").innerHTML = nav; if (f) $("barra").querySelector(`[data-t="${f}"]`)?.focus(); }
-  const h = (L ? L_ : C_)[tab]();
+  const h = { local: L_, cadete: C_, jefe: J_ }[S.yo.rol][tab]();
   $("mapa").hidden = !mapa || !(dos || tab === "mapa");
   if (h !== dibujo && document.activeElement?.id !== "fecha") { const v = $("fecha")?.value, f = $("app").contains(document.activeElement) && document.activeElement.dataset, q = f && f.a ? `[data-a="${f.a}"][data-id="${f.id}"]` : ""; const antes = new Map([...claves()].map(([k, e]) => [k, e.offsetTop])), misma = dibujo && pantalla === tab; dibujo = h; pantalla = tab; $("app").innerHTML = h; if (misma) animar(antes); else if (!quieto.matches) [...$("app").children].slice(0, 8).forEach((e, i) => e.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: i * 25, easing: "cubic-bezier(.23,1,.32,1)", fill: "backwards" })); if (v && $("fecha")) $("fecha").value = v; if (q) $("app").querySelector(q)?.focus({ preventScroll: true }); }
   if (!$("mapa").hidden) enMapa();
   despierta();
 }
 const ponerTab = (t) => { tab = t; try { sessionStorage.setItem("luto:tab", t); } catch { /* no se recuerda */ } }; // al actualizar queda en la misma sección
-const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); ponerTab(t); pintar(); scrollTo(0, 0); };
+const seccion = (t) => { if (!S || t === tab) return scrollTo({ top: 0, behavior: "smooth" }); ponerTab(t); pintar(); scrollTo(0, 0); if (S.yo.rol === "jefe") traer(); };
 let pantalla = "", volver = null;
 function toast(m, d) { clearTimeout(timer); volver = d || null; $("toast").hidden = false; $("toast").firstElementChild.textContent = m; $("undo").hidden = !d; $("undo").textContent = typeof d === "function" ? "Seguir" : "Deshacer"; timer = setTimeout(() => { $("toast").hidden = true; }, d ? 9000 : 5000); }
 $("undo").addEventListener("click", () => { const v = volver; $("toast").hidden = true; if (typeof v === "function") v(); else if (v) hacer(v[0], v[1], "Deshecho"); });
@@ -364,6 +406,7 @@ async function tocar(b) {
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
   if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "cortar") return cortar(+id); if (a === "obs" || a === "no") return motivo(o, a === "no");
+  if (a === "bille") return billetera(o); if (a === "libro") return libro(id); if (a === "periodo") return traer($("fecha").value, b);
   if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o.filter((x) => x.st === "ok") }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
@@ -372,10 +415,10 @@ async function tocar(b) {
   }
   ocupado = true; b.disabled = true;
   if (a === "rinde") await hacer("rinde", { c: +id, ids: S.o.filter((x) => x.cad === +id && x.st === "ok" && x.cob === 1 && !x.rend).map((x) => x.id) }, "Efectivo recibido");
-  else if (a === "ok") { fiesta(); await hacer("ok", { id: +id, sig: siguiente(+id) }, "Entregado", ["reabrir", { id: +id }]); }
-  else { if (a === "ir") auto = 0; await hacer(a, { id: +id, ...(a === "visto" ? { n: o.obs.length } : {}) }, { verif: "Transferencia recibida", cerrar: "Quedó cancelado" }[a]); }
+  else if (a === "ok" || a === "okm") { fiesta(); await hacer("ok", { id: +id, sig: siguiente(+id), ...(a === "okm" ? { med: o.cob === 1 ? 2 : 1 } : {}) }, "Entregado", ["reabrir", { id: +id }]); }
+  else { if (a === "ir") auto = 0; await hacer(a, { id: +id, ...(a === "visto" ? { n: o.obs.length } : {}) }, { cerrar: "Quedó cancelado" }[a]); }
   ocupado = false; if (b.isConnected) b.disabled = false;
-  if (["ok", "ir"].includes(a)) scrollTo(0, 0);
+  if (["ok", "okm", "ir"].includes(a)) scrollTo(0, 0);
 }
 const siguiente = (id) => cola(S.yo.c).find((x) => x.id !== id && x.st === "pend" && x.sale)?.id;
 for (const i of ["main", "barra"]) $(i).addEventListener("click", (e) => { const b = e.target.closest("[data-a],[data-t]"); if (b) b.dataset.t ? seccion(b.dataset.t) : tocar(b); });
@@ -389,6 +432,16 @@ function asignar(o) {
 function cortar(c) {
   $("d2t").textContent = `¿Cerrar la sesión del cadete ${c + 1}?`; $("d2b").innerHTML = `<p class="tip">Sirve si perdió el celular o dejó la cuenta abierta. Sus pedidos quedan como están y puede entrar desde otro.</p><button type="button" class="p" data-s>Sí, cerrar su sesión</button>`;
   $("d2b").onclick = (e) => { if (e.target.closest("[data-s]")) { $("d2").close(); hacer("cortar", { c }, `Sesión del cadete ${c + 1} cerrada`); } }; $("d2").showModal();
+}
+function billetera(o) { // sin billetera no se da por cobrada
+  $("d2t").textContent = "¿En qué billetera entró?";
+  $("d2b").innerHTML = `<p class="msg">${o.total ? `<b>${$$(todo(o))}</b> · ` : ""}${esc(dir(o))}</p>${o.total ? "" : '<label>Total sin envío<input id="bt" inputmode="numeric" autocomplete="off"></label>'}<div class="asi">${botBil(o.bil)}</div>`;
+  $("d2b").onclick = (e) => { const b = e.target.closest("[data-b]"); if (!b) return; const total = o.total ? 0 : plata("bt"); if (!o.total && !total) return $("bt").focus(); $("d2").close(); hacer("verif", { id: o.id, bil: b.dataset.b, total }, "Quedó en " + S.bils[b.dataset.b]); }; $("d2").showModal();
+}
+const botBil = (x) => Object.entries(S.bils || {}).map(([k, n]) => `<button type="button" data-b="${k}" aria-pressed="${k === x}">${esc(n)}</button>`).join("");
+function borrar() { // queda anotado para los jefes con el motivo
+  const id = ed; $("d2t").textContent = "¿Por qué se borra?"; $("d2b").innerHTML = `<div class="asi">${["Está repetido", "Se cargó mal", "Lo canceló el cliente", "No hay stock"].map((t) => `<button type="button" data-m="${t}">${t}</button>`).join("")}</div>`;
+  $("d2b").onclick = async (e) => { const b = e.target.closest("[data-m]"); if (!b) return; $("d2").close(); if (await hacer("borrar", { id, t: b.dataset.m, falso: /repetido|mal/.test(b.dataset.m) }, "Pedido borrado")) { guardado = $("dlg").open; $("dlg").close(); } else $("er").textContent = $("toast").firstElementChild.textContent; }; $("d2").showModal();
 }
 function motivo(o, no) {
   const L = no ? ["No atiende nadie", "Dirección equivocada", "No quiso el pedido", "No tenía la plata"] : ["No contesta, estoy esperando", "Falta un producto", "Producto equivocado o roto", "Pagó de otra forma"];
@@ -430,7 +483,7 @@ const recomendado = () => pt ? M.precio(M.cuadras(pt.x, pt.y)) : 0, envio = () =
 function cuenta() {
   const r = recomendado(), n = pt && M.cuadras(pt.x, pt.y), cob = val("fp"), t = plata("ft"), suma = t + envio(), con = plata("fc");
   $("fe").placeholder = r ? `${$$(r)} recomendado` : "Según la distancia";
-  $("et").innerHTML = (r ? `${n === 1 ? "1 cuadra" : n + " cuadras"} desde el local. ${val("fe") ? `Recomendado: ${$$(r)}.` : `Si lo dejás vacío, se cobran ${$$(r)}.`}` : "") + (r && t && cob && cob !== "0" ? `<br><b>Total con envío: ${$$(suma)}</b>` : "") + (r && cob === "1" && con && con < suma ? `<br><span class="ojo">Paga con ${$$(con)} y no alcanza.</span>` : "");
+  $("et").innerHTML = (r ? `${n === 1 ? "1 cuadra" : n + " cuadras"} desde el local. ${val("fe") ? `Recomendado: ${$$(r)}.` : `Si lo dejás vacío, se cobran ${$$(r)}.`}` : "") + (r && t && cob ? `<br><b>Total con envío: ${$$(suma)}</b>` : "") + (r && cob === "1" && con && con < suma ? `<br><span class="ojo">Paga con ${$$(con)} y no alcanza.</span>` : "");
   if (!$("res").hidden) resumen();
 }
 for (const i of ["fe", "ft", "fc"]) $(i).addEventListener("input", cuenta);
@@ -441,10 +494,12 @@ function ubica() {
   if (ids.length) { mf.fit([...M.nodesOf(ids)].map((i) => [M.px(i), M.py(i)])); $("tip").textContent = h || b ? "No pude ubicarla. Tocá el lugar en el mapa." : "Agregá la altura o la esquina, o tocá el mapa."; } else { if (a) $("tip").textContent = "No encuentro esa calle. Tocá el lugar en el mapa."; mf.draw(); }
 }
 const val = (i) => $(i).value.trim(), plata = (i) => +val(i).replace(/[,.]\d{1,2}$/, "").replace(/\D/g, "");
-const falla = { dir: () => !val("fs") ? "Falta la dirección." : !pt ? "Tocá el lugar en el mapa." : "", ped: () => !val("fi") ? "Falta qué pidió." : /¿cuántos\?/.test(val("fi")) ? "Completá la cantidad donde dice ¿cuántos?" : "", pag: () => !val("fp") ? "Falta cómo paga." : val("fp") === "1" && !plata("ft") ? "Falta el total a cobrar." : "" };
-const pagar = (v) => { $("fp").value = v; document.querySelectorAll("#pag [data-p]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.p === String(v))); $("cobro").hidden = String(v) !== "1"; cuenta(); };
-$("pag").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { pagar(b.dataset.p); if (b.dataset.p === "1" && !val("ft")) $("ft").focus(); } });
-function llenar(o) { $("fs").value = dir(o); $("fi").value = o.items; $("ft").value = o.total || ""; $("fc").value = o.con || ""; $("fr").value = o.ref; $("fn").value = o.nom; $("fl").value = o.tel; $("fe").value = o.envio ?? ""; pagar(o.cob ?? ""); }
+const falla = { dir: () => !val("fs") ? "Falta la dirección." : !pt ? "Tocá el lugar en el mapa." : "", ped: () => !val("fi") ? "Falta qué pidió." : /¿cuántos\?/.test(val("fi")) ? "Completá la cantidad donde dice ¿cuántos?" : "", pag: () => !val("fp") ? "Falta cómo paga." : !plata("ft") ? "Falta el total." : val("fp") === "0" && !val("fb") ? "Falta en qué billetera pagó." : "" };
+const pagar = (v) => { $("fp").value = v; document.querySelectorAll("#pag [data-p]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.p === String(v))); $("cobro").hidden = v === ""; $("fc").parentElement.hidden = String(v) !== "1"; $("bil").hidden = String(v) !== "0"; cuenta(); };
+const conBil = (k) => { $("fb").value = k || ""; $("bil").innerHTML = botBil(k); };
+$("bil").addEventListener("click", (e) => { const b = e.target.closest("[data-b]"); if (b) conBil(b.dataset.b); });
+$("pag").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { pagar(b.dataset.p); if (!val("ft")) $("ft").focus(); } });
+function llenar(o) { $("fs").value = dir(o); $("fi").value = o.items; $("ft").value = o.total || ""; $("fc").value = o.con || ""; $("fr").value = o.ref; $("fn").value = o.nom; $("fl").value = o.tel; $("fe").value = o.envio ?? ""; conBil(o.bil ?? val("fb")); pagar(o.cob ?? ""); }
 // con todo: los campos completos. Sin todo: un resumen de lo que se entendió y sólo los campos que faltan.
 function mostrar(todo) {
   for (const k in falla) $(k).hidden = !todo && !falla[k]();
@@ -454,7 +509,7 @@ function mostrar(todo) {
   if (!todo) resumen();
 }
 function resumen() {
-  $("rt").innerHTML = [falla.dir() ? "" : `<b>${esc(val("fs"))}</b>`, [val("fr"), val("fn"), val("fl")].filter(Boolean).map(esc).join(" · "), falla.ped() ? "" : renglones(val("fi")), falla.pag() ? "" : `<b>${pago({ cob: +val("fp"), total: plata("ft"), con: plata("fc"), envio: envio() })}</b>`].filter(Boolean).map((x) => `<div>${x}</div>`).join("");
+  $("rt").innerHTML = [falla.dir() ? "" : `<b>${esc(val("fs"))}</b>`, [val("fr"), val("fn"), val("fl")].filter(Boolean).map(esc).join(" · "), falla.ped() ? "" : renglones(val("fi")), falla.pag() ? "" : `<b>${pago({ cob: +val("fp"), bil: val("fb"), total: plata("ft"), con: plata("fc"), envio: envio() })}</b>`].filter(Boolean).map((x) => `<div>${x}</div>`).join("");
 }
 function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue nadie
   const r = Leer(t); if (!r || (!r.calle && !r.items)) { if (!solo) { $("av").hidden = false; $("av").textContent = "No parece un pedido. Completá los datos abajo."; } mostrar(true); return; }
@@ -468,7 +523,7 @@ function abrir(o, t) {
   leido = ""; antes = 0; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
   ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom);
   $("dt").textContent = o ? "Editar pedido" : "Pedido nuevo"; $("pega").hidden = !!o; $("fd").hidden = !o; $("fd").textContent = "Borrar";
-  pagar(""); if (o) llenar({ ...o, envio: o.envio || 0 });
+  conBil(""); pagar(""); if (o) llenar({ ...o, envio: o.envio || 0 });
   $("dlg").showModal(); $("dlg").scrollTop = 0; if (o) { pin(o.x, o.y); mf.center(o.x, o.y, .45); } else { pin(); mf.fit([[-1800, -1800], [600, 1800]]); }
   mostrar(true); if (t) interpretar(t, true); $("fx").focus({ focusVisible: false });
 }
@@ -487,11 +542,11 @@ $("rc").addEventListener("click", () => mostrar(true));
 $("fx").addEventListener("click", () => $("dlg").close());
 // si se cierra sin querer (o con el botón de volver del celular), lo escrito no se pierde
 $("dlg").addEventListener("close", () => { if (guardado) { guardado = false; return; } if (S && !ed && (val("fs") || val("fi") || val("fw"))) toast("El pedido quedó sin guardar", () => { if (S) { $("dlg").showModal(); mf.draw(); } }); });
-$("fd").addEventListener("click", async () => { if ($("fd").textContent === "Borrar") { $("fd").textContent = "¿Seguro? Tocá de nuevo"; return; } if (await hacer("borrar", { id: ed }, "Pedido borrado")) $("dlg").close(); else $("er").textContent = $("toast").firstElementChild.textContent; });
+$("fd").addEventListener("click", borrar);
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); if ($("fg").disabled) return;
   for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; if (k === "dir" && $("mf").hidden) $("fw").focus(); else $(k).hidden = false; return; } }
-  $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, envio: envio(), ...pt };
+  $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, envio: envio(), ...(cob ? {} : { bil: val("fb") }), ...pt };
   $("fg").disabled = true; ++turno;
   try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); guardado = $("dlg").open; $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;

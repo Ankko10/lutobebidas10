@@ -1,5 +1,5 @@
 // API de Luto Envíos. Un solo punto de entrada: POST /api con {a: acción, ...}.
-// Variables: USUARIOS (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) AVISOS (claves de las notificaciones) y las de Upstash Redis.
+// Variables: USUARIOS y JEFES (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) AVISOS (claves de las notificaciones) y las de Upstash Redis.
 import { scryptSync, timingSafeEqual, createHmac, createHash, createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, sign } from "node:crypto";
 
 const DIAS_SESION = 30, HORAS_VISIBLE = 12, DIAS_HISTORIAL = 90, MAX_POR_CADETE = 5, CADETES = 3;
@@ -18,10 +18,10 @@ async function redis(...cmds) {
   return (await r.json()).map((x) => { if (x.error) throw new Error(x.error); return x.result; });
 }
 const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número, "s:<usuario>" sesión abierta, "v" cuántos cambios hubo (así la pantalla descarta una respuesta atrasada)
-const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end redis.call('HINCRBY',KEYS[1],'v',1) return 1 end return 0";
+const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end for i=2,#KEYS do redis.call('HSET',KEYS[i],ARGV[2*i],ARGV[2*i+1]) end redis.call('HINCRBY',KEYS[1],'v',1) return 1 end return 0"; // KEYS[2..]: renglones de ingresos que se guardan en el mismo paso
 
-// guarda el pedido y la marca de que ya entró en un solo paso: o quedan los dos o ninguno
-const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) redis.call('HINCRBY',KEYS[1],'v',1) if KEYS[2] then redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end return 1";
+// guarda el pedido, la marca de que ya entró y su ingreso en un solo paso: o quedan todos o ninguno
+const ALTA = "if redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) redis.call('HINCRBY',KEYS[1],'v',1) redis.call('SET',KEYS[2],ARGV[3],'EX',86400) if KEYS[3] then redis.call('HSET',KEYS[3],ARGV[4],ARGV[5]) end return 1";
 
 function armar(plano) { // HGETALL → {o:[...], c:[...]}
   const e = { v: 0, s: {}, o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
@@ -38,20 +38,40 @@ function armar(plano) { // HGETALL → {o:[...], c:[...]}
 const leer = async () => armar((await redis(["HGETALL", K]))[0]);
 
 // Cambia un pedido sin pisar lo que otro haya guardado en el medio.
-async function cambiar(id, fn) {
+async function cambiar(id, fn, yo, mot = "", falso = false) {
   const campo = "o:" + (id | 0);
   for (let i = 0; i < 4; i++) {
     const [txt] = await redis(["HGET", K, campo]);
     if (!txt) throw new Aviso("Ese pedido ya no está.", 409);
-    const o = JSON.parse(txt), nuevo = fn(o);
-    const [ok] = await redis(["EVAL", CAS, "1", K, campo, txt, nuevo === null ? "" : JSON.stringify(o)]);
+    const o = JSON.parse(txt), nuevo = fn(o), ing = asentar(o, yo, nuevo === null, mot, falso);
+    const [ok] = await redis(["EVAL", CAS, String(1 + ing.length), K, ...ing.map((x) => LIBRO + x.d), campo, txt, nuevo === null ? "" : JSON.stringify(o), ...ing.flatMap((x) => [x.i, JSON.stringify(x)])]);
     if (ok === 1) return o;
   }
   throw new Aviso("Alguien cambió ese pedido al mismo tiempo. Probá de nuevo.", 409);
 }
 
+// ---------- Ingresos ----------
+// Un renglón por cobro confirmado, en "luto:ing:<día>" y sin vencimiento. Nunca se borra: si algo cambia, se anula con el motivo y se anota otro.
+// Renglón: i número, d día, h hora, m medio, p productos, e envío, q quién; x motivo, xq y xh si se anuló; c si el pedido se canceló con la plata ya recibida.
+const LIBRO = "luto:ing:", BILLETERAS = { mp: "Mercado Pago", nx: "Naranja X" };
+const sinVer = (o) => o.cob === 2 || o.cob === 0 && !o.bil; // transferencia que nadie confirmó en una billetera
+const diaCaja = (t) => new Date(t - 9 * 36e5).toISOString().slice(0, 10); // el día va de 6 a 6, hora de Argentina
+function asentar(o, yo, borrado, mot, falso) { // falso: el pedido estaba repetido o mal cargado, así que esa plata nunca entró; // deja en o.as el ingreso vigente del pedido y devuelve los renglones a guardar
+  const m = falso ? "" : o.cob === 0 && o.bil && o.total ? o.bil : o.cob === 1 && o.st === "ok" ? "ef" : "", e = o.envio || 0, a = o.as, q = yo?.u || "", ya = Date.now(), l = [];
+  if (borrado) l.push({ i: "b" + o.id, d: diaCaja(ya), h: ya, m: "", p: o.total, e, q, n: o.id, x: mot || "Sin motivo", xq: q, xh: ya });
+  const c = borrado || o.st === "no" ? 1 : 0;
+  if (a && (a.m !== m || a.p !== o.total || a.e !== e)) {
+    l.push({ ...a, x: falso ? mot : !m ? a.m === "ef" ? "Se reabrió la entrega" : "Se cambió cómo pagó" : a.m !== m ? "Se corrigió el medio de pago" : "Se corrigió el monto", xq: q, xh: ya });
+    delete o.as;
+  }
+  if (m && !o.as) { const h = m === "ef" ? o.h || ya : a && a.m !== "ef" ? a.h : ya; o.na = (o.na || 0) + 1; o.as = { i: o.id + "." + o.na, d: diaCaja(h), h, m, p: o.total, e, q, n: o.id, ...(c ? { c } : {}) }; l.push(o.as); }
+  else if (o.as && (o.as.c || 0) !== c) { o.as = { ...o.as, c }; l.push(o.as); }
+  return l;
+}
+const valores = (h) => (Array.isArray(h) ? h.filter((_, i) => i % 2) : Object.values(h || {})).map((x) => JSON.parse(x));
+
 // ---------- Sesión ----------
-const usuarios = () => JSON.parse(process.env.USUARIOS || "{}");
+const usuarios = () => ({ ...JSON.parse(process.env.USUARIOS || "{}"), ...JSON.parse(process.env.JEFES || "{}") });
 const firma = (t) => createHmac("sha256", process.env.SECRETO).update(t).digest("base64url");
 const marca = (u) => createHash("sha256").update(u.hash).digest("base64url").slice(0, 10); // cambia si cambia la contraseña
 const igual = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
@@ -94,8 +114,8 @@ async function entrar(req, res, b) {
   if (!u || !ok) { await redis(["INCR", ku], ["EXPIRE", ku, "3600", "NX"]); throw new Aviso("Usuario o contraseña incorrectos.", 401); }
   await redis(["DEL", k]);
   const s = randomBytes(8).toString("hex"), cel = celular(b), [antes] = await redis(["HGET", K, "s:" + n]);
-  if (!await tomar(n, s, cel)) throw new Aviso("Esta cuenta está abierta en otro celular o navegador. Tocá Salir ahí para usarla acá. " + (u.rol === "local" ? `Si no lo tenés, se libera a las ${HORAS_LIBRE} horas sin usarse.` : "Si no lo tenés, pedile al local que cierre esa sesión."), 409);
-  if (antes && antes.split("|")[1] !== cel) await redis(["DEL", buzon(u.c ?? -1)]); // el celular anterior deja de recibir avisos
+  if (!await tomar(n, s, cel)) throw new Aviso("Esta cuenta está abierta en otro celular o navegador. Tocá Salir ahí para usarla acá. " + (u.rol === "cadete" ? "Si no lo tenés, pedile al local que cierre esa sesión." : `Si no lo tenés, se libera a las ${HORAS_LIBRE} horas sin usarse.`), 409);
+  if (u.rol !== "jefe" && antes && antes.split("|")[1] !== cel) await redis(["DEL", buzon(u.c ?? -1)]); // el celular anterior deja de recibir avisos
   const t = Buffer.from(JSON.stringify({ u: n, s, m: marca(u), v: Date.now() + DIAS_SESION * 864e5 })).toString("base64url");
   res.setHeader("Set-Cookie", galleta(t + "." + firma(t), DIAS_SESION * 86400));
   return { rol: u.rol, c: u.c ?? -1, u: n, s };
@@ -132,6 +152,7 @@ async function notificar({ para, t, b }) { // si falla no afecta al pedido
 }
 const campoDe = (e) => createHash("sha256").update(e).digest("hex").slice(0, 16);
 async function suscribir(b, yo) {
+  if (yo.rol === "jefe") return; // los avisos son para el local y los cadetes
   const s = b.sub || {}, e = String(s.endpoint || "");
   if (e.length > 1000 || !DESTINO.test(e)) throw new Aviso("Este navegador no permite avisos.");
   if (b.quitar) { await redis(["HDEL", buzon(yo.c), campoDe(e)]); return; }
@@ -156,7 +177,7 @@ function pedido(p = {}) {
   const x = +p.x, y = +p.y;
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 4e4 || Math.abs(y) > 4e4) throw new Aviso("Marcá el lugar en el mapa.");
   const o = { calle: txt(p.calle, 80), alt: txt(p.alt, 10), esq: txt(p.esq, 80), ref: txt(p.ref, 160), nom: txt(p.nom, 60), tel: txt(p.tel, 30), items: txt(p.items, 1500),
-    total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, x: Math.round(x), y: Math.round(y),
+    total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, ...(p.cob === 0 && Object.hasOwn(BILLETERAS, p.bil) ? { bil: p.bil } : {}), x: Math.round(x), y: Math.round(y),
     ...(p.envio === undefined ? {} : { envio: num(p.envio, 1e6) }) }; // una pantalla vieja no lo manda: no se pisa el que había
   if (!o.calle || !o.items) throw new Aviso("Falta la calle o qué pidió.");
   if (o.cob === 1 && !o.total) throw new Aviso("Falta el total a cobrar.");
@@ -170,40 +191,50 @@ const poner = (o, c) => { o.cad = c; o.st = c < 0 ? "sin" : "pend"; o.h = 0; o.m
 const cuando = (b) => { const n = +b.h, a = Date.now(); return n > a - 432e5 && n <= a ? Math.round(n) : a; }; // la hora del toque, aunque haya llegado más tarde
 const hoy = (t) => new Date(t - 3 * 36e5).toISOString().slice(0, 10); // fecha en Argentina
 async function archivar(e) { // lo terminado hace rato pasa al historial, así la pantalla sigue liviana
-  const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
+  const viejo = e.o.filter((o) => (o.st === "ok" && !sinVer(o) && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
   if (!viejo.length) return e;
   await redis(...viejo.slice(0, 40).flatMap((o) => { const k = "luto:dia:" + hoy(o.h); return [["HSET", k, String(o.id), JSON.stringify(o)], ["EXPIRE", k, String(DIAS_HISTORIAL * 86400)], ["HDEL", K, "o:" + o.id]]; }));
   const [v] = await redis(["HINCRBY", K, "v", "1"]);
   return { ...e, v, o: e.o.filter((o) => !viejo.slice(0, 40).includes(o)) };
 }
 
+const volcar = (o, d) => { if (d.cob !== 0) delete o.bil; Object.assign(o, d); };
 const LOCAL = {
-  async crear(b) {
-    const d = pedido(b.o), c = b.cad ?? -1, k = b.k ? ["luto:alta:" + txt(b.k, 40)] : [];
-    const [ya] = k.length ? await redis(["GET", ...k]) : [];
+  async crear(b, yo) {
+    const d = pedido(b.o), c = b.cad ?? -1, k = b.k ? ["luto:alta:" + txt(b.k, 40)] : ["luto:alta:" + randomBytes(9).toString("hex")];
+    const [ya] = b.k ? await redis(["GET", ...k]) : [];
     if (ya) { // ya había entrado y se perdió la respuesta: vale lo último que se escribió
       await lugar(c, +ya);
-      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); return;
+      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; volcar(o, d); if (o.cad !== c) poner(o, c); }, yo); return;
     }
     await lugar(c);
     const [id] = await redis(["HINCRBY", K, "n", "1"]);
     const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
-    const [ok] = await redis(["EVAL", ALTA, String(1 + k.length), K, ...k, "o:" + id, JSON.stringify(o), String(id)]);
+    const ing = asentar(o, yo);
+    const [ok] = await redis(["EVAL", ALTA, String(2 + ing.length), K, ...k, ...ing.map((x) => LIBRO + x.d), "o:" + id, JSON.stringify(o), String(id), ...ing.flatMap((x) => [x.i, JSON.stringify(x)])]);
     return ok === 1 ? o : undefined;
   },
-  editar: (b) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; Object.assign(o, d); }); },
-  borrar: (b) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }),
-  async asignar(b) { await lugar(b.cad, b.id); return cambiar(b.id, (o) => { if (o.st === "pend" && o.cad === b.cad) return; if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
-  verif: (b) => cambiar(b.id, (o) => { if (o.cob === 2) o.cob = 0; }),
-  cerrar: (b) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }),
+  editar: (b, yo) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; volcar(o, d); }, yo); },
+  borrar: (b, yo) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }, yo, txt(b.t, 120), !!b.falso && !!b.t),
+  async asignar(b, yo) { await lugar(b.cad, b.id); return cambiar(b.id, (o) => { if (o.st === "pend" && o.cad === b.cad) return; if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }, yo); },
+  async verif(b, yo) { // confirma en qué billetera entró; también sirve para corregirla
+    if (!Object.hasOwn(BILLETERAS, b.bil)) throw new Aviso("Elegí en qué billetera entró. Si no te aparece, cerrá la app y volvé a abrirla.");
+    let nueva; const o = await cambiar(b.id, (o) => {
+      if (o.cob === 1) throw new Aviso("Ese pedido figura en efectivo.", 409);
+      nueva = sinVer(o); if (!o.total) o.total = num(b.total, 1e8); if (!o.total) throw new Aviso("Falta el total.");
+      o.cob = 0; o.bil = b.bil;
+    }, yo);
+    return nueva ? o : undefined; // al corregir la billetera no se le avisa otra vez al cadete
+  },
+  cerrar: (b, yo) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }, yo),
   visto: (b) => cambiar(b.id, (o) => { o.obs.slice(0, b.n ?? 99).forEach((x) => { x.v = 1; }); }),
   async cortar(b) { // cierra la sesión de un cadete, por si perdió el celular o la dejó abierta
     const l = Object.entries(usuarios()).filter(([, u]) => u.rol === "cadete" && u.c === b.c).map(([n]) => n); if (!l.length) throw new Aviso("Cadete inválido.");
     await redis(...l.map((n) => ["HSET", K, "s:" + n, CERRADA]), ["DEL", buzon(b.c)], ["HSET", K, "c:" + b.c, JSON.stringify({ on: false })], ["HINCRBY", K, "v", "1"]);
   },
-  async rinde(b) { for (const o of (await leer()).o) if (o.cad === b.c && o.st === "ok" && o.cob === 1 && !o.rend && (!Array.isArray(b.ids) || b.ids.includes(o.id))) await cambiar(o.id, (x) => { x.rend = Date.now(); }); },
+  async rinde(b, yo) { for (const o of (await leer()).o) if (o.cad === b.c && o.st === "ok" && o.cob === 1 && !o.rend && (!Array.isArray(b.ids) || b.ids.includes(o.id))) await cambiar(o.id, (x) => { x.rend = Date.now(); }, yo); },
 };
-const propio = (yo, id, fn) => cambiar(id, (o) => { if (o.cad !== yo.c) throw new Aviso("Ese pedido ya no es tuyo.", 409); return fn(o); });
+const propio = (yo, id, fn) => cambiar(id, (o) => { if (o.cad !== yo.c) throw new Aviso("Ese pedido ya no es tuyo.", 409); return fn(o); }, yo);
 const debe = (o, ...st) => { if (!st.includes(o.st)) throw new Aviso("Ese pedido cambió. Fijate cómo quedó.", 409); };
 // después de cerrar una entrega arranca sola la siguiente del mismo viaje
 const seguir = async (b, yo) => { if (Number.isInteger(b.sig)) try { await propio(yo, b.sig, (o) => { if (o.st === "pend" && o.sale) o.st = "camino"; }); } catch (e) { if (!(e instanceof Aviso)) throw e; } };
@@ -216,7 +247,9 @@ const CADETE = {
     await propio(yo, b.id, (o) => { debe(o, "pend", "camino"); o.st = "camino"; o.sale = 1; });
   },
   llegue: (b, yo) => propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "llego"; }),
-  async ok(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.st = "ok"; o.h = cuando(b); }); await seguir(b, yo); },
+  async ok(b, yo) { await propio(yo, b.id, (o) => { debe(o, "camino", "llego");
+    if (o.cob && [1, 2].includes(b.med)) { if (b.med === 1 && !o.total) throw new Aviso("Falta el total. Avisale al local."); o.cob = b.med; } // en la puerta pagó distinto a lo anotado
+    o.st = "ok"; o.h = cuando(b); }); await seguir(b, yo); },
   async no(b, yo) { const r = await propio(yo, b.id, (o) => { debe(o, "camino", "llego"); o.mot = txt(b.t, 300); if (!o.mot) throw new Aviso("Falta el motivo."); o.st = "no"; o.h = cuando(b); }); await seguir(b, yo); return r; },
   async reabrir(b, yo) {
     await propio(yo, b.id, (o) => { debe(o, "ok", "no"); if (o.rend || o.cerr) throw new Aviso("El local ya lo cerró.", 409); o.st = "llego"; o.h = 0; o.mot = ""; });
@@ -231,13 +264,18 @@ const CADETE = {
   },
 };
 function vista(e, { rol, c: mio }) {
+  if (rol === "jefe") return { yo: { rol, c: -1 }, v: e.v, ahora: Date.now(), bils: BILLETERAS, o: [], c: [], dia: diaCaja(Date.now()), ing: e.ing || [], // sin datos de clientes
+    por: e.o.filter((o) => sinVer(o) && o.st !== "no").map((o) => ({ n: o.id, p: o.total, e: o.envio || 0, ok: o.st === "ok" ? 1 : 0 })),
+    mano: e.c.map((_, c) => e.o.filter((o) => o.cad === c && o.st === "ok" && o.cob === 1 && !o.rend).reduce((s, o) => s + o.total + (o.envio || 0), 0)) };
   const yo = { rol, c: mio };
   if (rol === "local") { // ses: el cadete tiene su cuenta abierta en algún celular
     const us = Object.entries(usuarios()), abierta = (i) => us.some(([n, x]) => x.rol === "cadete" && x.c === i && +(e.s[n] || "").split("|")[2]);
-    return { yo, v: e.v, ahora: Date.now(), av: CLAVES?.pub, o: e.o, c: e.c.map((c, i) => ({ ...c, ses: abierta(i) })) };
+    return { yo, v: e.v, ahora: Date.now(), av: CLAVES?.pub, bils: BILLETERAS, o: e.o, c: e.c.map((c, i) => ({ ...c, ses: abierta(i) })) };
   }
   return { yo, v: e.v, ahora: Date.now(), av: CLAVES?.pub, o: e.o.filter((o) => o.cad === yo.c), c: e.c.map((c, i) => (i === yo.c ? c : { on: false })) };
 }
+
+const conIngresos = async (e, yo) => { if (yo.rol === "jefe") e.ing = valores((await redis(["HGETALL", LIBRO + diaCaja(Date.now())]))[0]); return e; };
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -247,7 +285,7 @@ export default async function handler(req, res) {
     const org = req.headers.origin; if (org && new URL(org).host !== req.headers.host) throw new Aviso("Origen no permitido.", 403);
     if (!process.env.SECRETO || !process.env.USUARIOS) throw new Aviso("Falta configurar los usuarios.", 503);
     const b = req.body && typeof req.body === "object" ? req.body : {}, a = String(b.a || "");
-    if (a === "entrar") { const yo = await entrar(req, res, b); return res.status(200).json(vista(await leer(), yo)); }
+    if (a === "entrar") { const yo = await entrar(req, res, b); return res.status(200).json(vista(await conIngresos(await leer(), yo), yo)); }
     if (a === "salir") { const yo = sesion(req); if (yo) await cerrar(yo); res.setHeader("Set-Cookie", galleta("", 0)); return res.status(200).json({}); }
     const yo = sesion(req); if (!yo) throw new Aviso("Entrá con tu usuario.", 401);
     // consultar y mandar la ubicación ya leen todo: la sesión sale de ahí, sin otra consulta
@@ -256,13 +294,19 @@ export default async function handler(req, res) {
     if (a === "dia") {
       if (yo.rol !== "local") throw new Aviso("No permitido.", 403);
       if (!/^\d{4}-\d\d-\d\d$/.test(b.d)) throw new Aviso("Fecha inválida.");
-      const [h] = await redis(["HGETALL", "luto:dia:" + b.d]), p = Array.isArray(h) ? h.filter((_, i) => i % 2) : Object.values(h || {});
-      return res.status(200).json({ o: p.map((x) => JSON.parse(x)) });
+      return res.status(200).json({ o: valores((await redis(["HGETALL", "luto:dia:" + b.d]))[0]) });
+    }
+    if (a === "ingresos") { // los jefes miran cualquier período de hasta un mes
+      if (yo.rol !== "jefe") throw new Aviso("No permitido.", 403);
+      const t = Date.parse(b.d), n = b.n | 0; if (!/^\d{4}-\d\d-\d\d$/.test(b.d) || !t || n < 1 || n > 31) throw new Aviso("Fecha inválida.");
+      const dias = Array.from({ length: n }, (_, i) => new Date(t + i * 864e5).toISOString().slice(0, 10));
+      return res.status(200).json({ ing: (await redis(...dias.map((d) => ["HGETALL", LIBRO + d]))).flatMap(valores) });
     }
     let av = null;
     if (a === "avisos") await suscribir(b, yo);
-    else if (a !== "estado") { const A = yo.rol === "local" ? LOCAL : CADETE; if (!Object.hasOwn(A, a)) throw new Aviso("No permitido.", 403); av = CLAVES && aviso(a, await A[a](b, yo, e), yo); }
+    else if (a !== "estado") { const A = { local: LOCAL, cadete: CADETE }[yo.rol] || {}; if (!Object.hasOwn(A, a)) throw new Aviso("No permitido.", 403); av = CLAVES && aviso(a, await A[a](b, yo, e), yo); }
     e = e || await leer(); if (yo.rol === "local" && a === "estado") e = await archivar(e);
+    await conIngresos(e, yo);
     if (av) { // se manda después de responder, para no demorar la pantalla
       const p = notificar(av), seguirVivo = globalThis[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil;
       if (seguirVivo) seguirVivo(p); else await p;

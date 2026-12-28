@@ -2,6 +2,14 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 28/12/2026: registro de ingresos, pedido por Uriel
+
+- Cada cobro queda anotado con su billetera (Mercado Pago o Naranja X) o como efectivo. Los 2 jefes lo ven con su cuenta: hoy, 7 días y mes. No reciben datos de clientes ni pueden cambiar nada.
+- El efectivo suma al entregar; la transferencia, cuando el local toca en qué billetera entró. Sin verificar queda a la vista y no se archiva.
+- El total es obligatorio también con transferencia. Borrar pide un motivo. Nada se borra del registro: se anula y se anota de nuevo.
+- El envío se muestra aparte, porque lo arreglan a mano con los cadetes.
+- Aprendido: si un pedido pagado se borra por repetido, esa plata nunca entró y se anula; si lo canceló el cliente, sí entró y hay que avisar que quizá se devuelve. El pedido y su ingreso se guardan en un solo paso. Prueba: `pruebas/ingresos.js`.
+
 ## 26/12/2026 (noche): una sola barra para la dirección, pedido por Uriel
 
 - Al abrir "Pedido nuevo" se ve solo "Dirección o mensaje". El mapa aparece cuando hay una dirección y "Dirección" al tocar Corregir, al editar o si el mensaje no se entendió.
