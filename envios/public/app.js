@@ -234,7 +234,7 @@ const telefono = (o) => { let d = o.tel.replace(/\D/g, ""); if (d.length >= 12) 
 const wa = (o, q, t) => { const d = telefono(o); return d ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${d}${t ? "?text=" + encodeURIComponent(t) : ""}">${q}</a>` : ""; };
 
 // el link que ve el cliente; sin un teléfono válido, WhatsApp pregunta a qué chat mandarlo
-const seguimiento = (o) => o.seg ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${telefono(o)}?text=${encodeURIComponent(`Hola, somos Luto Bebidas. Podés seguir tu pedido acá: https://luto-envios.vercel.app/p/${o.seg}`)}">${I("msj")}Enviar seguimiento</a>` : "";
+const seguimiento = (o) => o.seg ? `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${telefono(o)}?text=${encodeURIComponent(`Hola, somos Luto Bebidas. Podés seguir tu pedido acá: https://lutobebidas.vercel.app/p/${o.seg}`)}">${I("msj")}Enviar seguimiento</a>` : "";
 
 // ---------- pantallas ----------
 const I = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;

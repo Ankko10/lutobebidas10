@@ -3,7 +3,7 @@
 // Configuración conservada.
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTN74fW388f062boSGyc5Ivglg7ydSR3QQlQUxSBYYKCjDiU9-bS_uq4lcUR15T1HcOpoENiltIhPjg/pub?gid=0&single=true&output=csv";
 const WHATSAPP_NUMBER = "5493424368831";
-const TRACKING_URL = "https://luto-envios.vercel.app/p/";
+const TRACKING_URL = "https://lutobebidas.vercel.app/p/";
 const TRACKING_STORAGE = "luto-tracking";
 const TRACKING_HOURS = 12;
 const IMAGE_FOLDER = "img/";

@@ -266,6 +266,8 @@ function vista(e, { rol, c: mio }) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   try {
+    const cli = req.method === "GET" && /^\/estado\/([a-z0-9]{12})$/.exec(String(req.url).split("?")[0]);
+    if (cli) return res.status(200).json(await seguimiento({ p: cli[1] })); // el seguimiento del cliente: solo lectura y sin sesión
     if (req.method !== "POST") throw new Aviso("Método no permitido.", 405);
     if (!/^application\/json/.test(req.headers["content-type"] || "")) throw new Aviso("Formato inválido.", 415);
     const org = req.headers.origin; if (org && new URL(org).host !== req.headers.host) throw new Aviso("Origen no permitido.", 403);

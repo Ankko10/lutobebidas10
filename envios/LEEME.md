@@ -3,7 +3,7 @@ Página para cargar pedidos con envío, asignarlos a los cadetes y seguirlos. Es
 
 - `public/`: pantallas (`app.js`), mapa y recorridos (`mapa.js`, `mapa.json`), lectura de mensajes de WhatsApp (`leer.js`).
 - `api/index.js`: ingreso, permisos y pedidos. Guarda en Upstash Redis.
-- `public/seguir.html` y `seguir.js`: lo que ve el cliente en `/p/<código>`. El código lo arma el catálogo, viaja en el mensaje de WhatsApp y `leer.js` lo toma al pegarlo.
+- La página del cliente está en el catálogo (`seguir.html` y `seguir.js`, en `/p/<código>`) y lee `/estado/<código>` de acá por medio de `vercel.json`. El código lo arma el catálogo, viaja en el mensaje de WhatsApp y `leer.js` lo toma al pegarlo.
 - `construir.mjs`: arma la salida para Vercel.
 - `public/letra.woff2`: Montserrat 800 (licencia SIL OFL 1.1). `public/vaso.webp`: el vaso del logo, sin las letras.
 - `public/sw.js`: abre sin señal y muestra los avisos.
