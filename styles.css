@@ -483,6 +483,13 @@ footer a {
     font-size: 0.72rem;
 }
 .phone-field { display: grid; gap: 5px; }
+.transfer-warning {
+    margin: 0;
+    color: #ff4d5a;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.transfer-warning[hidden],
 .phone-field[hidden],
 .phone-warning[hidden],
 #address-field[hidden],

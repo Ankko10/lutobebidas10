@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
     <header class="site-header">
@@ -116,6 +116,7 @@
                         <option value="transferencia">Transferencia</option>
                     </select>
                 </label>
+                <p id="transfer-warning" class="transfer-warning" role="status" hidden><strong>IMPORTANTE:</strong> El pedido será confirmado una vez realizada la transferencia. El alias es enviado cuando se mande el pedido.</p>
                 <label id="cash-field">
                     ¿Con cuánto abonás? (opcional)
                     <input id="cash-input" type="text" inputmode="decimal" placeholder="Para llevar cambio">
@@ -149,6 +150,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="script.js?v=7"></script>
+    <script src="script.js?v=8"></script>
 </body>
 </html>
