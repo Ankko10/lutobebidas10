@@ -4,7 +4,7 @@ self.addEventListener("install", (e) => e.waitUntil(caches.open(V).then((c) => c
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api")) return;
+  if (e.request.method !== "GET" || u.origin !== location.origin || /^\/(api|p\/|seguir)/.test(u.pathname)) return;
   if (e.request.mode === "navigate") { // la versión nueva si llega rápido; si no, la guardada
     const guardada = () => caches.match("/"), red = fetch(e.request);
     e.respondWith(Promise.race([red, new Promise((_, no) => setTimeout(no, 2500))]).catch(async () => (await guardada()) || red));

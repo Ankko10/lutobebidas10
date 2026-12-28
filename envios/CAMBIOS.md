@@ -2,6 +2,31 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 28/12/2026: seguimiento para el cliente, pedido por Uriel
+
+- El catálogo agrega al mensaje de los envíos "Seguimiento: https://luto-envios.vercel.app/p/<código>". Al pegar el mensaje, el pedido queda unido a ese link sin ningún paso más para el local.
+- El cliente ve: esperando confirmación, esperando transferencia, confirmado, en camino, llegó, entregado, no se pudo entregar o cancelado. Nunca ve la dirección, el teléfono, el nombre, el cadete ni las observaciones.
+- Definido por Claude: sin "en preparación" (nadie marca ese paso), sin retiros (no se cargan acá) y sin mapa (el GPS se corta si el cadete cierra la app).
+- "Enviar seguimiento", al tocar un pedido: abre WhatsApp con el link ya escrito. Todo pedido tiene link, también el cargado a mano. Sin teléfono, WhatsApp pregunta a qué chat mandarlo.
+- Si el mismo mensaje se carga dos veces, el link sigue al pedido que quede. Los terminados guardan su final 90 días.
+- Prueba: `pruebas/seguimiento.js`.
+
+## 26/12/2026 (noche): una sola barra para la dirección, pedido por Uriel
+
+- Al abrir "Pedido nuevo" se ve solo "Dirección o mensaje". El mapa aparece cuando hay una dirección y "Dirección" al tocar Corregir, al editar o si el mensaje no se entendió.
+
+## 26/12/2026 (noche): escribir la dirección o pegar el mensaje, pedido por Uriel
+
+- El primer cuadro muestra en gris "San Martín 2500 / o copiar mensaje de wsp" y se llama "Dirección o mensaje".
+- Antes leía letra por letra: al escribir "San Martín 25" se cerraba con la altura incompleta. Ahora lo pegado se lee al instante y lo escrito, al tocar Enter o salir del cuadro. Prueba: `pruebas/escribir.js`.
+
+## 27/12/2026: una cuenta en un solo celular, pedido por Uriel
+
+- Si la cuenta está abierta, el segundo celular no entra y ve por qué. Se libera al tocar Salir en el primero; sin señal, Salir avisa y no cierra a medias.
+- Celular perdido (definido por Claude): el local cierra la sesión del cadete desde Cadetes, y ese celular deja de recibir avisos. Toda cuenta sin uso durante 12 horas se puede tomar desde otro (`HORAS_LIBRE` en `api/index.js`).
+- Las sesiones abiertas antes de este cambio siguen: con cada cuenta queda el primer celular que abra la app.
+- Aprendido: al abrir, la app manda varios pedidos juntos; si dos anotan la misma sesión a la vez, el segundo tiene que volver a leer antes de rechazar. En iPhone, Safari y la app instalada cuentan como dos lugares distintos. Prueba: `pruebas/sesion.js`.
+
 ## 26/12/2026: teléfono del cliente y combos, pedido por Uriel
 
 - La página de pedidos exige el teléfono solo si es envío. Sin él no deja mandar ni copiar. Viaja en el mensaje como "Teléfono: 3425550147", y Envíos lo lee de ahí.
@@ -64,3 +89,7 @@ Aprendido:
 - Un pedido con `sale` es el que el cadete lleva encima. Orden, demora y sugerencia tienen que distinguirlo.
 - Sin ubicación o antes de salir no se muestra ninguna demora.
 - Las demoras son estimadas con velocidades fijas por tipo de calle. Falta compararlas con viajes reales.
+
+## 2026-12-27: links del catálogo
+
+- "Catálogo" y "Editor del catálogo" abren https://lutobebidas.vercel.app, también al compartir. El link de github.io sigue activo.

@@ -3,6 +3,9 @@
 // Configuración conservada.
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTN74fW388f062boSGyc5Ivglg7ydSR3QQlQUxSBYYKCjDiU9-bS_uq4lcUR15T1HcOpoENiltIhPjg/pub?gid=0&single=true&output=csv";
 const WHATSAPP_NUMBER = "5493424368831";
+const TRACKING_URL = "https://luto-envios.vercel.app/p/";
+const TRACKING_STORAGE = "luto-tracking";
+const TRACKING_HOURS = 12;
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
 const CATALOG_CACHE = "luto-catalog-cache";
@@ -36,7 +39,7 @@ function cacheElements() {
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
         "delivery-select","pickup-address","address-field","address-input",
         "phone-field","phone-input","phone-warning",
-        "payment-select","cash-field","cash-input","order-note","ice-suggestion",
+        "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
@@ -92,6 +95,8 @@ function bindEvents() {
             closePhoto();
         }
     });
+    updateTrackingLinks();
+    document.addEventListener("visibilitychange", updateTrackingLinks);
 }
 
 async function loadProducts() {
@@ -688,6 +693,7 @@ function updateCheckoutFields() {
     elements.addressField.hidden = !isDelivery;
     elements.phoneField.hidden = !isDelivery;
     elements.cashField.hidden = elements.paymentSelect.value !== "efectivo";
+    elements.transferWarning.hidden = elements.paymentSelect.value !== "transferencia";
     saveCheckoutFields();
 }
 
@@ -750,6 +756,48 @@ function blockMissingPhone() {
     return true;
 }
 
+// El link de seguimiento: Luto Envíos lee el código de esta línea al pegar el mensaje (envios/public/leer.js).
+function newTrackingCode() {
+    const letters = "abcdefghjkmnpqrstuvwxyz23456789";
+    let code = "";
+    while (code.length < 12) {
+        const value = crypto.getRandomValues(new Uint8Array(1))[0];
+        if (value < letters.length * 8) code += letters[value % letters.length];
+    }
+    return code;
+}
+
+function readTracking() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(TRACKING_STORAGE) || "null");
+        return saved && Date.now() - saved.time < TRACKING_HOURS * 36e5 ? saved : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+// El mismo pedido mandado dos veces conserva su link; si cambió algo, es otro pedido.
+function withTracking(message) {
+    if (elements.deliverySelect.value !== "envio") return message;
+    const saved = readTracking();
+    const code = saved && saved.message === message ? saved.code : newTrackingCode();
+    try {
+        localStorage.setItem(TRACKING_STORAGE, JSON.stringify({ code, message, time: Date.now() }));
+    } catch (error) {
+        console.warn("No se pudo guardar el seguimiento:", error);
+    }
+    updateTrackingLinks();
+    return `${message}\nSeguimiento: ${TRACKING_URL}${code}`;
+}
+
+function updateTrackingLinks() {
+    const saved = readTracking();
+    document.querySelectorAll("[data-track-link]").forEach((link) => {
+        link.hidden = !saved;
+        if (saved) link.href = TRACKING_URL + saved.code;
+    });
+}
+
 function buildOrderMessage() {
     const lines = ["Hola Luto Bebidas, quiero hacer este pedido:"];
     const consult = [];
@@ -780,14 +828,14 @@ function buildOrderMessage() {
 function sendWhatsAppOrder() {
     if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
     saveCheckoutFields();
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildOrderMessage())}`,
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(withTracking(buildOrderMessage()))}`,
         "_blank", "noopener");
 }
 
 async function copyOrder() {
     if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
     try {
-        await navigator.clipboard.writeText(buildOrderMessage());
+        await navigator.clipboard.writeText(withTracking(buildOrderMessage()));
         showToast("Pedido copiado");
     } catch (error) {
         showToast("No se pudo copiar el pedido");
