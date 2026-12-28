@@ -157,7 +157,8 @@ select {
     scroll-margin-top: 82px;
 }
 .catalog-section { transition: padding-bottom 0.2s ease; }
-body.cart-visible .catalog-section { padding-bottom: 150px; }
+body.cart-visible .catalog-section, body.track-visible .catalog-section { padding-bottom: 170px; }
+body.cart-visible.track-visible .catalog-section { padding-bottom: 240px; }
 .catalog-heading {
     display: flex;
     justify-content: space-between;
@@ -365,7 +366,47 @@ body.cart-visible .catalog-section { padding-bottom: 150px; }
     bottom: 0;
     left: 0;
     z-index: 40;
+    pointer-events: none;
 }
+.fixed-bottom-container > * { pointer-events: auto; }
+
+.track-link {
+    display: block;
+    width: fit-content;
+    margin: 0 auto 10px;
+    padding: 13px 24px;
+    color: #111111;
+    background: #ffffff;
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    font-weight: 700;
+    text-decoration: none;
+}
+.sent-notice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: calc(100% - 24px);
+    max-width: 420px;
+    margin: 0 auto 10px;
+    padding: 8px 8px 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    font-size: 0.78rem;
+}
+.sent-notice button {
+    flex: none;
+    padding: 10px 12px;
+    color: var(--text);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-weight: 700;
+}
+.track-link[hidden], .sent-notice[hidden] { display: none; }
 
 footer {
     min-height: 44px;
@@ -551,19 +592,6 @@ footer a {
     border-radius: 9px;
     font-weight: 700;
 }
-.track-link {
-    display: block;
-    margin-top: 10px;
-    padding: 12px;
-    color: var(--text);
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-border);
-    border-radius: 9px;
-    font-weight: 700;
-    text-align: center;
-    text-decoration: none;
-}
-.track-link[hidden] { display: none; }
 .whatsapp-button:disabled { background: #3b3b3b; cursor: not-allowed; }
 .secondary-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .checkout-actions {

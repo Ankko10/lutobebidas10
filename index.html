@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
     <header class="site-header">
@@ -26,7 +26,6 @@
     </header>
 
     <main>
-        <a class="track-link" data-track-link target="_blank" rel="noopener" hidden>Ver cómo viene mi pedido</a>
         <section class="catalog-controls" aria-label="Controles del catálogo">
             <label class="search-box" for="search-input">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
@@ -68,6 +67,11 @@
     </main>
 
     <div id="fixed-bottom-container" class="fixed-bottom-container">
+        <div id="sent-notice" class="sent-notice" hidden>
+            <span>¿No llegaste a mandar el pedido?</span>
+            <button id="restore-button" type="button">Recuperar carrito</button>
+        </div>
+        <a class="track-link" data-track-link target="_blank" rel="noopener" hidden>Ver cómo viene mi pedido</a>
         <div id="order-summary" class="order-summary" aria-hidden="true">
             <div>
                 <span id="summary-count">0 ítems</span>
@@ -137,7 +141,6 @@
                 <button id="copy-order-button" class="secondary-button" type="button">Copiar pedido</button>
                 <button id="whatsapp-button" class="whatsapp-button" type="button">Enviar por WhatsApp</button>
             </div>
-            <a class="track-link" data-track-link target="_blank" rel="noopener" hidden>Ver cómo viene mi pedido</a>
             <button id="clear-cart-button" class="clear-cart-button" type="button">Vaciar carrito</button>
         </section>
     </div>
@@ -152,6 +155,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="script.js?v=10"></script>
+    <script src="script.js?v=11"></script>
 </body>
 </html>

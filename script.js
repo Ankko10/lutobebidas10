@@ -6,12 +6,20 @@ const WHATSAPP_NUMBER = "5493424368831";
 const TRACKING_URL = "https://lutobebidas.vercel.app/p/";
 const TRACKING_STORAGE = "luto-tracking";
 const TRACKING_HOURS = 12;
+const DRAFT_STORAGE = "luto-tracking-draft";
+const LAST_ORDER_STORAGE = "luto-last-order";
+const RESTORE_MS = 30 * 60 * 1000;
+const LEAVE_MS = 60 * 1000;
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
 const CATALOG_CACHE = "luto-catalog-cache";
 const CART_STORAGE = "luto-cart";
 const CHECKOUT_STORAGE = "luto-checkout";
 const STOCK_REFRESH_MS = 2 * 60 * 1000;
+const VIEW_STORAGE = "luto-view";
+const VERSION_STORAGE = "luto-version";
+const VERSION_CHECK_MS = 5 * 60 * 1000;
+const IDLE_MS = 30 * 1000;
 
 const COMBO_IDS = new Set([
     "910","912","913","914","915","916","917","920","921",
@@ -20,7 +28,8 @@ const COMBO_IDS = new Set([
     "1020","1021","1022","1023","1024","1025","1026"
 ]);
 
-const state = { products: [], cart: [], category: "todos", sort: "todos", query: "", loadedAt: 0 };
+const state = { products: [], cart: [], category: "todos", sort: "todos", query: "", loadedAt: 0,
+    pendingOrder: null, newVersion: "", lastTouch: 0 };
 const elements = {};
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -28,7 +37,10 @@ document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
     loadCart();
     loadCheckoutFields();
+    updateRestoreNotice();
+    const scroll = restoreView();
     loadProducts();
+    if (scroll) window.scrollTo({ top: scroll, behavior: "instant" });
 });
 
 function cacheElements() {
@@ -40,7 +52,8 @@ function cacheElements() {
         "delivery-select","pickup-address","address-field","address-input",
         "phone-field","phone-input","phone-warning",
         "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
-        "cart-savings","stock-warning","photo-modal","photo-large","photo-title"
+        "cart-savings","stock-warning","photo-modal","photo-large","photo-title",
+        "sent-notice","restore-button"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
 
@@ -96,7 +109,20 @@ function bindEvents() {
         }
     });
     updateTrackingLinks();
-    document.addEventListener("visibilitychange", updateTrackingLinks);
+    elements.restoreButton.addEventListener("click", restoreLastOrder);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            finishPendingOrder();
+            return;
+        }
+        updateTrackingLinks();
+        updateRestoreNotice();
+        checkVersion(true);
+    });
+    ["pointerdown", "keydown", "scroll"].forEach((type) =>
+        window.addEventListener(type, () => { state.lastTouch = Date.now(); }, { passive: true })
+    );
+    window.setInterval(checkVersion, VERSION_CHECK_MS);
 }
 
 async function loadProducts() {
@@ -583,6 +609,7 @@ function updateCartUI() {
     elements.whatsappButton.disabled = blocked;
     elements.copyOrderButton.disabled = blocked;
     renderIceSuggestion();
+    updateRestoreNotice();
 }
 
 function openCart() {
@@ -767,26 +794,34 @@ function newTrackingCode() {
     return code;
 }
 
-function readTracking() {
+function readStored(key, maxAge) {
     try {
-        const saved = JSON.parse(localStorage.getItem(TRACKING_STORAGE) || "null");
-        return saved && Date.now() - saved.time < TRACKING_HOURS * 36e5 ? saved : null;
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        return saved && Date.now() - saved.time < maxAge ? saved : null;
     } catch (error) {
         return null;
     }
 }
 
-// El mismo pedido mandado dos veces conserva su link; si cambió algo, es otro pedido.
+function writeStored(key, value) {
+    try {
+        if (value) localStorage.setItem(key, JSON.stringify(value));
+        else localStorage.removeItem(key);
+    } catch (error) {
+        console.warn("No se pudo guardar:", key, error);
+    }
+}
+
+function readTracking() {
+    return readStored(TRACKING_STORAGE, TRACKING_HOURS * 36e5);
+}
+
+// Mientras no se mandó, el mismo pedido conserva su link; si cambió algo, es otro pedido.
 function withTracking(message) {
     if (elements.deliverySelect.value !== "envio") return message;
-    const saved = readTracking();
-    const code = saved && saved.message === message ? saved.code : newTrackingCode();
-    try {
-        localStorage.setItem(TRACKING_STORAGE, JSON.stringify({ code, message, time: Date.now() }));
-    } catch (error) {
-        console.warn("No se pudo guardar el seguimiento:", error);
-    }
-    updateTrackingLinks();
+    const draft = readStored(DRAFT_STORAGE, TRACKING_HOURS * 36e5);
+    const code = draft && draft.message === message ? draft.code : newTrackingCode();
+    writeStored(DRAFT_STORAGE, { code, message, time: Date.now() });
     return `${message}\nSeguimiento: ${TRACKING_URL}${code}`;
 }
 
@@ -796,6 +831,114 @@ function updateTrackingLinks() {
         link.hidden = !saved;
         if (saved) link.href = TRACKING_URL + saved.code;
     });
+    document.body.classList.toggle("track-visible", Boolean(saved));
+}
+
+// WhatsApp no avisa si el mensaje se mandó. Se toma por mandado cuando, después de tocar
+// "Enviar por WhatsApp", el cliente sale de la página. Por eso el carrito se puede recuperar.
+function finishPendingOrder() {
+    const pending = state.pendingOrder;
+    state.pendingOrder = null;
+    if (!pending || Date.now() - pending.time > LEAVE_MS) return;
+    writeStored(LAST_ORDER_STORAGE, {
+        time: Date.now(), cart: state.cart, tracking: pending.tracking, previous: readTracking(),
+        cash: elements.cashInput.value, note: elements.orderNote.value
+    });
+    if (pending.tracking) {
+        writeStored(TRACKING_STORAGE, pending.tracking);
+        writeStored(DRAFT_STORAGE, null);
+    }
+    elements.cashInput.value = "";
+    elements.orderNote.value = "";
+    saveCheckoutFields();
+    state.cart = [];
+    closeCart();
+    refreshCart();
+    updateTrackingLinks();
+}
+
+function restoreLastOrder() {
+    const last = readStored(LAST_ORDER_STORAGE, RESTORE_MS);
+    if (last) {
+        if (last.tracking) {
+            writeStored(DRAFT_STORAGE, last.tracking);
+            writeStored(TRACKING_STORAGE, last.previous);
+        }
+        elements.cashInput.value = last.cash || "";
+        elements.orderNote.value = last.note || "";
+        saveCheckoutFields();
+        state.cart = last.cart;
+        writeStored(LAST_ORDER_STORAGE, null);
+        refreshCart();
+        updateTrackingLinks();
+        openCart();
+    }
+    updateRestoreNotice();
+}
+
+function updateRestoreNotice() {
+    elements.sentNotice.hidden = state.cart.length > 0 || !readStored(LAST_ORDER_STORAGE, RESTORE_MS);
+}
+
+function refreshCart() {
+    saveCart();
+    updateCartUI();
+    renderCart();
+    renderCatalog();
+}
+
+// Versión de la página: los archivos que pide index.html, con su "?v=".
+function pageVersion(page) {
+    return [...page.querySelectorAll('script[src*="?v="], link[href*="?v="]')]
+        .map((node) => node.getAttribute("src") || node.getAttribute("href")).join(" ");
+}
+
+// Quien dejó la página abierta pasa solo a la versión nueva, sin perder el carrito ni lo que buscaba.
+async function checkVersion(justReturned) {
+    if (document.hidden) return;
+    try {
+        const response = await fetch(location.pathname, { cache: "no-store" });
+        if (!response.ok) return;
+        const version = pageVersion(new DOMParser().parseFromString(await response.text(), "text/html"));
+        state.newVersion = version && version !== pageVersion(document) ? version : "";
+    } catch (error) {
+        return; // Sin señal: se vuelve a mirar después.
+    }
+    if (state.newVersion) applyNewVersion(justReturned === true);
+}
+
+function applyNewVersion(justReturned) {
+    const busy = document.querySelector(".modal.open, .photo-modal.open") || state.pendingOrder ||
+        document.activeElement.matches("input, select") ||
+        (!justReturned && Date.now() - state.lastTouch < IDLE_MS);
+    if (busy) return;
+    try {
+        if (sessionStorage.getItem(VERSION_STORAGE) === state.newVersion) return; // Ya se intentó.
+        sessionStorage.setItem(VERSION_STORAGE, state.newVersion);
+        sessionStorage.setItem(VIEW_STORAGE, JSON.stringify({
+            category: state.category, sort: state.sort,
+            search: elements.searchInput.value, scroll: window.scrollY
+        }));
+    } catch (error) {
+        return;
+    }
+    location.reload();
+}
+
+function restoreView() {
+    try {
+        const view = JSON.parse(sessionStorage.getItem(VIEW_STORAGE) || "null");
+        sessionStorage.removeItem(VIEW_STORAGE);
+        if (!view) return 0;
+        state.category = view.category;
+        state.sort = elements.sortSelect.value = view.sort;
+        elements.searchInput.value = view.search;
+        state.query = normalizeSearch(view.search);
+        elements.clearSearch.classList.toggle("visible", view.search.length > 0);
+        return view.scroll;
+    } catch (error) {
+        return 0;
+    }
 }
 
 function buildOrderMessage() {
@@ -828,8 +971,13 @@ function buildOrderMessage() {
 function sendWhatsAppOrder() {
     if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
     saveCheckoutFields();
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(withTracking(buildOrderMessage()))}`,
-        "_blank", "noopener");
+    const message = withTracking(buildOrderMessage());
+    state.pendingOrder = {
+        time: Date.now(),
+        tracking: elements.deliverySelect.value === "envio"
+            ? readStored(DRAFT_STORAGE, TRACKING_HOURS * 36e5) : null
+    };
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, "_blank", "noopener");
 }
 
 async function copyOrder() {
@@ -855,10 +1003,7 @@ function clearCartWithConfirmation() {
         return;
     }
     state.cart = [];
-    saveCart();
-    updateCartUI();
-    renderCart();
-    renderCatalog();
+    refreshCart();
     elements.clearCartButton.dataset.confirm = "false";
     elements.clearCartButton.textContent = "Vaciar carrito";
     elements.clearCartButton.classList.remove("confirming");
@@ -878,6 +1023,7 @@ function closePhoto() {
 }
 
 function saveCart() {
+    state.pendingOrder = null;
     try { localStorage.setItem(CART_STORAGE, JSON.stringify(state.cart)); }
     catch (error) { console.warn("No se pudo guardar el carrito:", error); }
 }
