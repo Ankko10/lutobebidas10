@@ -7,6 +7,7 @@ Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descarta
 - El catálogo agrega al mensaje de los envíos "Seguimiento: https://luto-envios.vercel.app/p/<código>". Al pegar el mensaje, el pedido queda unido a ese link sin ningún paso más para el local.
 - El cliente ve: esperando confirmación, esperando transferencia, confirmado, en camino, llegó, entregado, no se pudo entregar o cancelado. Nunca ve la dirección, el teléfono, el nombre, el cadete ni las observaciones.
 - Definido por Claude: sin "en preparación" (nadie marca ese paso), sin retiros (no se cargan acá) y sin mapa (el GPS se corta si el cadete cierra la app).
+- "Enviar seguimiento", al tocar un pedido: abre WhatsApp con el link ya escrito. Todo pedido tiene link, también el cargado a mano. Sin teléfono, WhatsApp pregunta a qué chat mandarlo.
 - Si el mismo mensaje se carga dos veces, el link sigue al pedido que quede. Los terminados guardan su final 90 días.
 - Prueba: `pruebas/seguimiento.js`.
 

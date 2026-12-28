@@ -1,6 +1,6 @@
 // API de Luto Envíos. Un solo punto de entrada: POST /api con {a: acción, ...}.
 // Variables: USUARIOS (JSON con usuario → rol y hash scrypt), SECRETO (firma de la sesión) AVISOS (claves de las notificaciones) y las de Upstash Redis.
-import { scryptSync, timingSafeEqual, createHmac, createHash, createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, sign } from "node:crypto";
+import { scryptSync, timingSafeEqual, createHmac, createHash, createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, randomInt, sign } from "node:crypto";
 
 const DIAS_SESION = 30, HORAS_VISIBLE = 12, DIAS_HISTORIAL = 90, MAX_POR_CADETE = 5, CADETES = 3;
 const VIVO = ["pend", "camino", "llego"];
@@ -27,6 +27,7 @@ const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end r
 const SEG = /^[a-hjkmnp-z2-9]{12}$/, kSeg = (s) => "luto:seg:" + s, SEG_DURA = String(DIAS_HISTORIAL * 86400);
 const SIGUE = "local p=redis.call('GET',KEYS[2]) if not p then return false end return {p,redis.call('HGET',KEYS[1],'o:'..p) or ''}";
 const SUELTA = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end return 1";
+const codigoNuevo = () => Array.from({ length: 12 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join(""); // los cargados a mano no traen código
 const enlazar = (o, id) => o.seg && redis(["SET", kSeg(o.seg), String(id), "EX", SEG_DURA]);
 const soltar = (o, queda) => ["EVAL", SUELTA, "1", kSeg(o.seg), String(o.id), queda, SEG_DURA];
 // lo único que ve el cliente: nunca la dirección, el teléfono, el nombre, el cadete ni las observaciones
@@ -201,11 +202,11 @@ const LOCAL = {
     const [ya] = k.length ? await redis(["GET", ...k]) : [];
     if (ya) { // ya había entrado y se perdió la respuesta: vale lo último que se escribió
       await lugar(c, +ya);
-      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); await enlazar(d, ya); return;
+      const q = await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); await enlazar(q, ya); return;
     }
     await lugar(c);
     const [id] = await redis(["HINCRBY", K, "n", "1"]);
-    const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
+    const o = { id, t: Date.now(), seg: codigoNuevo(), ...d, obs: [] }; poner(o, c);
     const [ok] = await redis(["EVAL", ALTA, String(1 + k.length), K, ...k, "o:" + id, JSON.stringify(o), String(id)]);
     if (ok === 1) await enlazar(o, id);
     return ok === 1 ? o : undefined;
