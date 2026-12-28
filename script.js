@@ -20,6 +20,7 @@ const VIEW_STORAGE = "luto-view";
 const VERSION_STORAGE = "luto-version";
 const VERSION_CHECK_MS = 5 * 60 * 1000;
 const IDLE_MS = 30 * 1000;
+const TRACKING_CHECK_MS = 60 * 1000;
 
 const COMBO_IDS = new Set([
     "910","912","913","914","915","916","917","920","921",
@@ -53,7 +54,7 @@ function cacheElements() {
         "phone-field","phone-input","phone-warning",
         "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title",
-        "sent-notice","restore-button"
+        "sent-notice","restore-button","track-link"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
 
@@ -108,14 +109,14 @@ function bindEvents() {
             closePhoto();
         }
     });
-    updateTrackingLinks();
+    checkTracking();
     elements.restoreButton.addEventListener("click", restoreLastOrder);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             finishPendingOrder();
             return;
         }
-        updateTrackingLinks();
+        checkTracking();
         updateRestoreNotice();
         checkVersion(true);
     });
@@ -123,6 +124,7 @@ function bindEvents() {
         window.addEventListener(type, () => { state.lastTouch = Date.now(); }, { passive: true })
     );
     window.setInterval(checkVersion, VERSION_CHECK_MS);
+    window.setInterval(checkTracking, TRACKING_CHECK_MS);
 }
 
 async function loadProducts() {
@@ -825,13 +827,27 @@ function withTracking(message) {
     return `${message}\nSeguimiento: ${TRACKING_URL}${code}`;
 }
 
-function updateTrackingLinks() {
+// El seguimiento se ofrece recién cuando el local cargó el pedido en Luto Envíos.
+function updateTrackingLink() {
     const saved = readTracking();
-    document.querySelectorAll("[data-track-link]").forEach((link) => {
-        link.hidden = !saved;
-        if (saved) link.href = TRACKING_URL + saved.code;
-    });
-    document.body.classList.toggle("track-visible", Boolean(saved));
+    elements.trackLink.hidden = !(saved && saved.loaded);
+    if (saved) elements.trackLink.href = TRACKING_URL + saved.code;
+}
+
+async function checkTracking() {
+    updateTrackingLink();
+    const saved = readTracking();
+    if (!saved || saved.loaded || document.hidden) return;
+    try {
+        const response = await fetch(`${TRACKING_URL}${saved.code}/estado`, { cache: "no-store" });
+        const order = response.ok ? await response.json() : null;
+        const current = readTracking();
+        if (!order || !order.st || order.st === "espera" || !current || current.code !== saved.code) return;
+        writeStored(TRACKING_STORAGE, { ...current, loaded: true });
+        updateTrackingLink();
+    } catch (error) {
+        // Sin señal: se vuelve a mirar después.
+    }
 }
 
 // WhatsApp no avisa si el mensaje se mandó. Se toma por mandado cuando, después de tocar
@@ -854,7 +870,7 @@ function finishPendingOrder() {
     state.cart = [];
     closeCart();
     refreshCart();
-    updateTrackingLinks();
+    updateTrackingLink();
 }
 
 function restoreLastOrder() {
@@ -870,7 +886,7 @@ function restoreLastOrder() {
         state.cart = last.cart;
         writeStored(LAST_ORDER_STORAGE, null);
         refreshCart();
-        updateTrackingLinks();
+        updateTrackingLink();
         openCart();
     }
     updateRestoreNotice();
