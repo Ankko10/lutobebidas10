@@ -1,16 +1,36 @@
 {
+  "buildCommand": "rm -rf salida && mkdir salida && cp -r index.html admin.html script.js styles.css seguir.html seguir.js letra.woff2 img salida/",
+  "outputDirectory": "salida",
   "rewrites": [
-    { "source": "/p/:codigo([a-z0-9]{12})/estado", "destination": "https://luto-envios.vercel.app/estado/:codigo" },
-    { "source": "/p/:codigo([a-z0-9]{12})", "destination": "/seguir.html" }
+    {
+      "source": "/p/:codigo([a-z0-9]{12})/estado",
+      "destination": "https://luto-envios.vercel.app/estado/:codigo"
+    },
+    {
+      "source": "/p/:codigo([a-z0-9]{12})",
+      "destination": "/seguir.html"
+    }
   ],
   "headers": [
     {
       "source": "/p/(.*)",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
     }
   ]
