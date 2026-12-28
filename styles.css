@@ -157,8 +157,7 @@ select {
     scroll-margin-top: 82px;
 }
 .catalog-section { transition: padding-bottom 0.2s ease; }
-body.cart-visible .catalog-section, body.track-visible .catalog-section { padding-bottom: 170px; }
-body.cart-visible.track-visible .catalog-section { padding-bottom: 240px; }
+body.cart-visible .catalog-section { padding-bottom: 150px; }
 .catalog-heading {
     display: flex;
     justify-content: space-between;
@@ -371,17 +370,22 @@ body.cart-visible.track-visible .catalog-section { padding-bottom: 240px; }
 .fixed-bottom-container > * { pointer-events: auto; }
 
 .track-link {
-    display: block;
-    width: fit-content;
-    margin: 0 auto 10px;
-    padding: 13px 24px;
-    color: #111111;
-    background: #ffffff;
-    border-radius: 999px;
-    box-shadow: var(--shadow);
-    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    max-width: 1048px;
+    margin: 14px 16px 0;
+    padding: 13px 14px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.86rem;
     text-decoration: none;
 }
+.track-link strong { color: #ff9aa3; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 1080px) { .track-link { margin-right: auto; margin-left: auto; } }
 .sent-notice {
     display: flex;
     justify-content: space-between;
