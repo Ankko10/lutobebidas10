@@ -36,7 +36,7 @@ function cacheElements() {
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
         "delivery-select","pickup-address","address-field","address-input",
         "phone-field","phone-input","phone-warning",
-        "payment-select","cash-field","cash-input","order-note","ice-suggestion",
+        "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
@@ -688,6 +688,7 @@ function updateCheckoutFields() {
     elements.addressField.hidden = !isDelivery;
     elements.phoneField.hidden = !isDelivery;
     elements.cashField.hidden = elements.paymentSelect.value !== "efectivo";
+    elements.transferWarning.hidden = elements.paymentSelect.value !== "transferencia";
     saveCheckoutFields();
 }
 
