@@ -7,8 +7,6 @@ const TRACKING_URL = "https://lutobebidas.vercel.app/p/";
 const TRACKING_STORAGE = "luto-tracking";
 const TRACKING_HOURS = 12;
 const DRAFT_STORAGE = "luto-tracking-draft";
-const LAST_ORDER_STORAGE = "luto-last-order";
-const RESTORE_MS = 30 * 60 * 1000;
 const LEAVE_MS = 60 * 1000;
 const IMAGE_FOLDER = "img/";
 const FALLBACK_IMAGE = "img/placeholder-bebida.svg";
@@ -38,7 +36,6 @@ document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
     loadCart();
     loadCheckoutFields();
-    updateRestoreNotice();
     const scroll = restoreView();
     loadProducts();
     if (scroll) window.scrollTo({ top: scroll, behavior: "instant" });
@@ -54,7 +51,7 @@ function cacheElements() {
         "phone-field","phone-input","phone-warning",
         "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title",
-        "sent-notice","restore-button","track-link"
+        "track-link"
     ].forEach((id) => elements[toCamel(id)] = document.getElementById(id));
 }
 
@@ -110,14 +107,12 @@ function bindEvents() {
         }
     });
     checkTracking();
-    elements.restoreButton.addEventListener("click", restoreLastOrder);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             finishPendingOrder();
             return;
         }
         checkTracking();
-        updateRestoreNotice();
         checkVersion(true);
     });
     ["pointerdown", "keydown", "scroll"].forEach((type) =>
@@ -611,7 +606,6 @@ function updateCartUI() {
     elements.whatsappButton.disabled = blocked;
     elements.copyOrderButton.disabled = blocked;
     renderIceSuggestion();
-    updateRestoreNotice();
 }
 
 function openCart() {
@@ -851,15 +845,11 @@ async function checkTracking() {
 }
 
 // WhatsApp no avisa si el mensaje se mandó. Se toma por mandado cuando, después de tocar
-// "Enviar por WhatsApp", el cliente sale de la página. Por eso el carrito se puede recuperar.
+// "Enviar por WhatsApp", el cliente sale de la página.
 function finishPendingOrder() {
     const pending = state.pendingOrder;
     state.pendingOrder = null;
     if (!pending || Date.now() - pending.time > LEAVE_MS) return;
-    writeStored(LAST_ORDER_STORAGE, {
-        time: Date.now(), cart: state.cart, tracking: pending.tracking, previous: readTracking(),
-        cash: elements.cashInput.value, note: elements.orderNote.value
-    });
     if (pending.tracking) {
         writeStored(TRACKING_STORAGE, pending.tracking);
         writeStored(DRAFT_STORAGE, null);
@@ -871,29 +861,6 @@ function finishPendingOrder() {
     closeCart();
     refreshCart();
     updateTrackingLink();
-}
-
-function restoreLastOrder() {
-    const last = readStored(LAST_ORDER_STORAGE, RESTORE_MS);
-    if (last) {
-        if (last.tracking) {
-            writeStored(DRAFT_STORAGE, last.tracking);
-            writeStored(TRACKING_STORAGE, last.previous);
-        }
-        elements.cashInput.value = last.cash || "";
-        elements.orderNote.value = last.note || "";
-        saveCheckoutFields();
-        state.cart = last.cart;
-        writeStored(LAST_ORDER_STORAGE, null);
-        refreshCart();
-        updateTrackingLink();
-        openCart();
-    }
-    updateRestoreNotice();
-}
-
-function updateRestoreNotice() {
-    elements.sentNotice.hidden = state.cart.length > 0 || !readStored(LAST_ORDER_STORAGE, RESTORE_MS);
 }
 
 function refreshCart() {
