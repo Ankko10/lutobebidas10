@@ -23,6 +23,24 @@ const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' 
 // guarda el pedido y la marca de que ya entró en un solo paso: o quedan los dos o ninguno
 const ALTA = "if KEYS[2] and redis.call('EXISTS',KEYS[2])==1 then return 0 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) redis.call('HINCRBY',KEYS[1],'v',1) if KEYS[2] then redis.call('SET',KEYS[2],ARGV[3],'EX',86400) end return 1";
 
+// Seguimiento del cliente: "luto:seg:<código>" guarda el número del pedido o, cuando sale de la pantalla, cómo terminó.
+const SEG = /^[a-hjkmnp-z2-9]{12}$/, kSeg = (s) => "luto:seg:" + s, SEG_DURA = String(DIAS_HISTORIAL * 86400);
+const SIGUE = "local p=redis.call('GET',KEYS[2]) if not p then return false end return {p,redis.call('HGET',KEYS[1],'o:'..p) or ''}";
+const SUELTA = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end return 1";
+const enlazar = (o, id) => o.seg && redis(["SET", kSeg(o.seg), String(id), "EX", SEG_DURA]);
+const soltar = (o, queda) => ["EVAL", SUELTA, "1", kSeg(o.seg), String(o.id), queda, SEG_DURA];
+// lo único que ve el cliente: nunca la dirección, el teléfono, el nombre, el cadete ni las observaciones
+function publico(o) {
+  const st = o.st === "ok" || o.st === "no" || o.st === "llego" ? o.st : o.st === "camino" || o.st === "pend" && o.sale ? "camino" : o.cob === 2 ? "transf" : "conf";
+  return { st, n: o.id, items: o.items, total: o.total ? o.total + (o.envio || 0) : 0, envio: o.envio || 0, cob: o.cob, ...(st === "camino" && o.st === "pend" ? { antes: 1 } : {}), ...(st === "ok" ? { h: o.h } : {}) };
+}
+async function seguimiento(b) {
+  const s = String(b.p || ""); if (!SEG.test(s)) throw new Aviso("Ese link no es válido.", 404);
+  const [r] = await redis(["EVAL", SIGUE, "2", K, kSeg(s)]);
+  const d = !r ? { st: "espera" } : r[1] ? publico(JSON.parse(r[1])) : r[0].startsWith("{") ? JSON.parse(r[0]) : { st: "espera" };
+  return { ...d, ...(d.cob === 2 && d.st !== "ok" && d.st !== "no" && process.env.ALIAS ? { alias: process.env.ALIAS } : {}) };
+}
+
 function armar(plano) { // HGETALL → {o:[...], c:[...]}
   const e = { v: 0, s: {}, o: [], c: Array.from({ length: CADETES }, () => ({ on: false })) };
   const p = Array.isArray(plano) ? plano : Object.entries(plano || {}).flat();
@@ -157,7 +175,7 @@ function pedido(p = {}) {
   if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 4e4 || Math.abs(y) > 4e4) throw new Aviso("Marcá el lugar en el mapa.");
   const o = { calle: txt(p.calle, 80), alt: txt(p.alt, 10), esq: txt(p.esq, 80), ref: txt(p.ref, 160), nom: txt(p.nom, 60), tel: txt(p.tel, 30), items: txt(p.items, 1500),
     total: num(p.total, 1e8), con: num(p.con, 1e8), cob: [0, 1, 2].includes(p.cob) ? p.cob : 2, x: Math.round(x), y: Math.round(y),
-    ...(p.envio === undefined ? {} : { envio: num(p.envio, 1e6) }) }; // una pantalla vieja no lo manda: no se pisa el que había
+    ...(p.envio === undefined ? {} : { envio: num(p.envio, 1e6) }), ...(SEG.test(p.seg) ? { seg: p.seg } : {}) }; // una pantalla vieja no lo manda: no se pisa el que había
   if (!o.calle || !o.items) throw new Aviso("Falta la calle o qué pidió.");
   if (o.cob === 1 && !o.total) throw new Aviso("Falta el total a cobrar.");
   return o;
@@ -172,7 +190,7 @@ const hoy = (t) => new Date(t - 3 * 36e5).toISOString().slice(0, 10); // fecha e
 async function archivar(e) { // lo terminado hace rato pasa al historial, así la pantalla sigue liviana
   const viejo = e.o.filter((o) => (o.st === "ok" && (o.cob !== 1 || o.rend) || o.st === "no" && o.cerr) && Date.now() - o.h > HORAS_VISIBLE * 36e5);
   if (!viejo.length) return e;
-  await redis(...viejo.slice(0, 40).flatMap((o) => { const k = "luto:dia:" + hoy(o.h); return [["HSET", k, String(o.id), JSON.stringify(o)], ["EXPIRE", k, String(DIAS_HISTORIAL * 86400)], ["HDEL", K, "o:" + o.id]]; }));
+  await redis(...viejo.slice(0, 40).flatMap((o) => { const k = "luto:dia:" + hoy(o.h); return [...(o.seg ? [soltar(o, JSON.stringify(publico(o)))] : []), ["HSET", k, String(o.id), JSON.stringify(o)], ["EXPIRE", k, String(DIAS_HISTORIAL * 86400)], ["HDEL", K, "o:" + o.id]]; }));
   const [v] = await redis(["HINCRBY", K, "v", "1"]);
   return { ...e, v, o: e.o.filter((o) => !viejo.slice(0, 40).includes(o)) };
 }
@@ -183,16 +201,21 @@ const LOCAL = {
     const [ya] = k.length ? await redis(["GET", ...k]) : [];
     if (ya) { // ya había entrado y se perdió la respuesta: vale lo último que se escribió
       await lugar(c, +ya);
-      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); return;
+      await cambiar(ya, (o) => { if (o.st !== "sin" && o.st !== "pend") return; Object.assign(o, d); if (o.cad !== c) poner(o, c); }); await enlazar(d, ya); return;
     }
     await lugar(c);
     const [id] = await redis(["HINCRBY", K, "n", "1"]);
     const o = { id, t: Date.now(), ...d, obs: [] }; poner(o, c);
     const [ok] = await redis(["EVAL", ALTA, String(1 + k.length), K, ...k, "o:" + id, JSON.stringify(o), String(id)]);
+    if (ok === 1) await enlazar(o, id);
     return ok === 1 ? o : undefined;
   },
   editar: (b) => { const d = pedido(b.o); return cambiar(b.id, (o) => { if (o.rend || o.st === "ok" || o.st === "no") throw new Aviso("Ese pedido ya terminó.", 409); if (o.st === "llego" && (o.x !== d.x || o.y !== d.y)) o.st = "camino"; Object.assign(o, d); }); },
-  borrar: (b) => cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; }),
+  async borrar(b) {
+    const o = await cambiar(b.id, (o) => { if (o.st === "ok") throw new Aviso("Ya se entregó, no se puede borrar.", 409); return null; });
+    if (o.seg) { const otro = (await leer()).o.find((x) => x.seg === o.seg); await redis(soltar(o, otro ? String(otro.id) : '{"st":"baja"}')); } // cargado dos veces: el link sigue al que quedó
+    return o;
+  },
   async asignar(b) { await lugar(b.cad, b.id); return cambiar(b.id, (o) => { if (o.st === "pend" && o.cad === b.cad) return; if (!["sin", "pend", "no"].includes(o.st)) throw new Aviso("El cadete ya salió con ese pedido.", 409); poner(o, b.cad); }); },
   verif: (b) => cambiar(b.id, (o) => { if (o.cob === 2) o.cob = 0; }),
   cerrar: (b) => cambiar(b.id, (o) => { if (o.st === "no") o.cerr = true; }),
@@ -249,6 +272,7 @@ export default async function handler(req, res) {
     const b = req.body && typeof req.body === "object" ? req.body : {}, a = String(b.a || "");
     if (a === "entrar") { const yo = await entrar(req, res, b); return res.status(200).json(vista(await leer(), yo)); }
     if (a === "salir") { const yo = sesion(req); if (yo) await cerrar(yo); res.setHeader("Set-Cookie", galleta("", 0)); return res.status(200).json({}); }
+    if (a === "seguir") return res.status(200).json(await seguimiento(b)); // sin usuario: alcanza con el código del link
     const yo = sesion(req); if (!yo) throw new Aviso("Entrá con tu usuario.", 401);
     // consultar y mandar la ubicación ya leen todo: la sesión sale de ahí, sin otra consulta
     let e = a === "estado" || a === "gps" ? await leer() : null;

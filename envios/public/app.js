@@ -458,14 +458,14 @@ function resumen() {
 }
 function interpretar(t, solo) { // solo: vino del portapapeles sin que lo pegue nadie
   const r = Leer(t); if (!r || (!r.calle && !r.items)) { if (!solo) { $("av").hidden = false; $("av").textContent = "No parece un pedido. Completá los datos abajo."; } mostrar(true); return; }
-  leido = t;
+  leido = t; seg = r.seg || seg;
   // lo que ya se había completado a mano no se borra si el mensaje no lo trae
   llenar({ ...r, items: r.items || val("fi"), total: r.total || plata("ft"), con: r.con || plata("fc"), ref: r.ref || val("fr"), nom: r.nom || val("fn"), tel: r.tel || val("fl"), envio: r.envio ?? val("fe"), cob: r.pago === "" ? val("fp") : +r.pago }); ubica(); $("pega").hidden = true; mostrar(false);
   const f = Object.values(falla).map((x) => x()).filter(Boolean); $("av").textContent = [r.retiro ? "Este pedido es para retirar en el local." : "", ...f].filter(Boolean).join(" "); $("av").hidden = !$("av").textContent;
 }
-let leido = "", claveNueva = "", guardado = false;
+let leido = "", seg = "", claveNueva = "", guardado = false;
 function abrir(o, t) {
-  leido = ""; antes = 0; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
+  leido = seg = ""; antes = 0; claveNueva = nuevaClave(); if (typeof volver === "function") { volver = null; $("toast").hidden = true; }
   ed = o ? o.id : 0; sel = o ? o.cad : -1; $("form").reset(); $("er").textContent = ""; $("av").hidden = true; $("mas").open = !!o && !!(o.ref || o.nom);
   $("dt").textContent = o ? "Editar pedido" : "Pedido nuevo"; $("pega").hidden = !!o; $("fd").hidden = !o; $("fd").textContent = "Borrar";
   pagar(""); if (o) llenar({ ...o, envio: o.envio || 0 });
@@ -491,7 +491,7 @@ $("fd").addEventListener("click", async () => { if ($("fd").textContent === "Bor
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault(); if ($("fg").disabled) return;
   for (const k in falla) { const m = falla[k](); if (m) { $("er").textContent = m; if (k === "dir" && $("mf").hidden) $("fw").focus(); else $(k).hidden = false; return; } }
-  $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, envio: envio(), ...pt };
+  $("er").textContent = ""; const cob = +val("fp"), o = { ...partir(val("fs")), ref: val("fr"), nom: val("fn"), tel: val("fl"), items: val("fi"), total: plata("ft"), cob, con: cob === 1 ? plata("fc") : 0, envio: envio(), ...(seg ? { seg } : {}), ...pt };
   $("fg").disabled = true; ++turno;
   try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); guardado = $("dlg").open; $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;

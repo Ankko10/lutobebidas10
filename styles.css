@@ -551,6 +551,19 @@ footer a {
     border-radius: 9px;
     font-weight: 700;
 }
+.track-link {
+    display: block;
+    margin-top: 10px;
+    padding: 12px;
+    color: var(--text);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-radius: 9px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+}
+.track-link[hidden] { display: none; }
 .whatsapp-button:disabled { background: #3b3b3b; cursor: not-allowed; }
 .secondary-button:disabled { opacity: 0.45; cursor: not-allowed; }
 .checkout-actions {
