@@ -1,4 +1,4 @@
-// Lo que ve el cliente en /p/<código>. Consulta sola mientras está abierta; con la pantalla apagada no consulta.
+// Lo que ve el cliente en /p/<código>. El estado llega por vercel.json; esta página no conoce la dirección del panel. Consulta sola mientras está abierta; con la pantalla apagada no consulta.
 const $ = (i) => document.getElementById(i), codigo = (location.pathname.match(/\/p\/([a-z0-9]+)/) || [])[1] || "";
 const plata = (n) => "$" + Math.round(n).toLocaleString("es-AR");
 // título, qué decir, pasos cumplidos
@@ -35,7 +35,7 @@ async function mirar() {
   clearTimeout(timer); if (document.hidden) return;
   let espera = 20000;
   try {
-    const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ a: "seguir", p: codigo }) });
+    const r = await fetch(`/p/${codigo}/estado`);
     if (r.status === 404) { $("st").textContent = "Este link no es válido"; return; }
     if (!r.ok) throw 0;
     const d = await r.json(); pintar(d); $("red").hidden = true;
