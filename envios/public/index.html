@@ -9,7 +9,7 @@
 <div id="entrada" aria-hidden="true"><svg viewBox="100 130 504 536"><use href="#l-vaso" class="vaso"/><use href="#l-b1" class="b1"/><use href="#l-b2" class="b2"/><use href="#l-lu" class="lu"/><use href="#l-to" class="to"/></svg></div>
 <form id="login" hidden><svg class="logo" viewBox="100 130 504 536" role="img" aria-label="Luto Bebidas"><use href="#l-vaso" class="vaso"/><use href="#l-b1" class="b1"/><use href="#l-b2" class="b2"/><use href="#l-lu" class="lu"/><use href="#l-to" class="to"/></svg>
 <div id="puertas"><h1>¿A dónde querés ir?</h1>
-<button type="button" class="p" id="ia"><svg class="ico" aria-hidden="true"><use href="#i-reparto"/></svg><span><b>Envíos</b><small>Pedidos, cadetes e ingresos</small></span></button>
+<button type="button" class="p" id="ia"><svg class="ico" aria-hidden="true"><use href="#i-reparto"/></svg><span><b>Envíos</b><small>Pedidos, caja e ingresos</small></span></button>
 <a class="btn" href="https://lutobebidas.vercel.app/"><svg class="ico" aria-hidden="true"><use href="#i-otras"/></svg><span><b>Catálogo</b><small>Lo que ven los clientes</small></span></a>
 <a class="btn" href="https://lutobebidas.vercel.app/admin.html"><svg class="ico" aria-hidden="true"><use href="#i-lapiz"/></svg><span><b>Editor del catálogo</b><small>Productos y precios</small></span></a></div>
 <div id="clave" hidden><h1>Envíos</h1>
@@ -23,7 +23,8 @@
 <nav id="barra" aria-label="Secciones"></nav></div>
 <div id="toast" role="status" hidden><span></span><button id="undo">Deshacer</button></div>
 <dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt"></h2>
-<label id="pega">Dirección o mensaje<textarea id="fw" rows="2" enterkeyhint="next" placeholder="San Martín 2500&#10;o copiar mensaje de wsp"></textarea></label>
+<div class="dos2" id="tipo" role="group" aria-label="Tipo de pedido"><button type="button" data-r="0" aria-pressed="true">Con envío</button><button type="button" data-r="1" aria-pressed="false">Retira en el local</button></div>
+<label id="pega"><span id="pt">Dirección o mensaje</span><textarea id="fw" rows="2" enterkeyhint="next" placeholder="San Martín 2500&#10;o copiar mensaje de wsp"></textarea></label>
 <div id="res" hidden><div id="rt"></div><button type="button" id="rc">Corregir</button></div><p id="av" class="msg" role="status" hidden></p>
 <div id="dir"><label>Dirección<input id="fs" list="calles" autocomplete="off" placeholder="San Martín 2500"></label></div>
 <div class="map" id="mf"><div class="z"><button type="button" data-z="+" aria-label="Acercar">+</button><button type="button" data-z="-" aria-label="Alejar">−</button></div></div><p class="tip" id="tip"></p>
@@ -31,7 +32,7 @@
 <div id="ped"><label>Qué pidió<textarea id="fi" rows="2"></textarea></label></div>
 <div id="pag"><p class="lab" id="pl">Cómo paga</p><input type="hidden" id="fp"><div class="tres" role="group" aria-labelledby="pl"><button type="button" data-p="1">Efectivo</button><button type="button" data-p="2">Transfiere</button><button type="button" data-p="0">Ya pagó</button></div>
 <input type="hidden" id="fb"><div class="asi" id="bil" role="group" aria-label="En qué billetera pagó" hidden></div>
-<div class="two" id="cobro"><label>Total sin envío<input id="ft" inputmode="numeric" autocomplete="off"></label><label>Paga con (opcional)<input id="fc" inputmode="numeric" autocomplete="off"></label></div></div>
+<div class="two" id="cobro"><label><span id="tl">Total sin envío</span><input id="ft" inputmode="numeric" autocomplete="off"></label><label>Paga con (opcional)<input id="fc" inputmode="numeric" autocomplete="off"></label></div></div>
 <div id="env"><label>Precio del envío<input id="fe" inputmode="numeric" autocomplete="off" aria-describedby="et" placeholder="Según la distancia"></label><p class="tip" id="et"></p></div>
 <details id="mas"><summary>Nombre, timbre</summary><label>Timbre o referencia<input id="fr" autocomplete="off"></label><label>Nombre<input id="fn" autocomplete="off"></label></details>
 <div class="asi" id="fa" role="group" aria-label="Quién lo lleva"></div>

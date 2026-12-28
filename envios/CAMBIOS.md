@@ -7,6 +7,7 @@ Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descarta
 - Cada cobro queda anotado con su billetera (Mercado Pago o Naranja X) o como efectivo. Los 2 jefes lo ven con su cuenta: hoy, 7 días y mes. No reciben datos de clientes ni pueden cambiar nada.
 - El efectivo suma al entregar; la transferencia, cuando el local toca en qué billetera entró. Sin verificar queda a la vista y no se archiva.
 - El total es obligatorio también con transferencia. Borrar pide un motivo. Nada se borra del registro: se anula y se anota de nuevo.
+- También retiros y ventas en la tienda, pedido por Uriel: cuenta `caja` con Cobrar (monto y medio), Retiros y Hoy. El local carga el retiro pegando el mensaje o eligiendo "Retira en el local", y suma cuando se cobra. Prueba: `pruebas/mostrador.js`.
 - El envío se muestra aparte, porque lo arreglan a mano con los cadetes.
 - Aprendido: si un pedido pagado se borra por repetido, esa plata nunca entró y se anula; si lo canceló el cliente, sí entró y hay que avisar que quizá se devuelve. El pedido y su ingreso se guardan en un solo paso. Prueba: `pruebas/ingresos.js`.
 

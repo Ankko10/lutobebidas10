@@ -10,7 +10,7 @@ Página para cargar pedidos con envío, asignarlos a los cadetes y seguirlos. Es
 Variables en Vercel (nunca en este repositorio): `USUARIOS`, `SECRETO`, `AVISOS` (`{"pub","priv"}`, claves P-256 en base64url para las notificaciones) y las que agrega Upstash (`KV_REST_API_URL`, `KV_REST_API_TOKEN`).
 `USUARIOS` es un JSON: `{"local":{"rol":"local","hash":"sal:hash"},"cadete1":{"rol":"cadete","c":0,"hash":"sal:hash"}}`, con hash scrypt de 32 bytes en hexadecimal.
 
-`JEFES` tiene el mismo formato que `USUARIOS`, con `"rol":"jefe"`: ven los ingresos y no pueden cambiar nada.
+`INGRESOS` tiene el mismo formato que `USUARIOS`: `"rol":"caja"` cobra ventas de la tienda y retiros, y `"rol":"jefe"` ve los ingresos y no puede cambiar nada.
 
 Cada cobro confirmado queda en `luto:ing:<día>` (de 6 a 6), sin datos del cliente y sin vencimiento. Las billeteras están en `BILLETERAS`, en `api/index.js`.
 Los pedidos terminados salen de la pantalla a las 12 horas y se borran a los 90 días.

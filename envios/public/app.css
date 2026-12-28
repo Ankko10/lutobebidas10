@@ -66,3 +66,4 @@ summary{min-height:46px;display:flex;align-items:center;cursor:pointer;font-size
 /* ingresos */
 .tot{display:grid;gap:2px}.tot>b{font:800 32px/1.15 Luto,system-ui,sans-serif;font-variant-numeric:tabular-nums}.tot small,.fi small{color:var(--mut);font-size:14px;font-weight:400}
 .filas{padding:4px 14px;gap:0}.fi{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:8px 0;border:0;border-radius:0;background:none;font-size:16px;font-weight:400;text-align:left;width:100%}.fi+.fi{border-top:1px solid var(--line)}.fi span{display:grid}.fi>b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dos2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}.mo{margin:0}.mo input{font:800 32px/1.2 Luto,system-ui,sans-serif;min-height:68px;text-align:center;font-variant-numeric:tabular-nums}.caj .tres{margin:0}
