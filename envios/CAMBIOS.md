@@ -2,6 +2,12 @@
 
 Lo último va arriba. Antes de una revisión nueva, leé "Aprendido" y "Descartado" para no repetir trabajo.
 
+## 31/12/2026: el local en tres celulares a la vez, pedido por Uriel
+
+- La cuenta del local se puede tener abierta en hasta 3 celulares o navegadores (`cupo` en `api/index.js`). El cuarto no entra y ve por qué; si uno de los tres lleva 1 hora sin uso, toma su lugar. Las de los cadetes siguen en uno.
+- Los avisos les llegan a los tres; al que pierde su lugar, no.
+- Las pantallas del local comparten la lectura durante 4 segundos: cada una consulta cada 5 con entregas en curso, y tres por separado podían pasar los 500 mil comandos gratis por mes de Upstash. Prueba: `pruebas/tres.js`.
+
 ## 28/12/2026: la cuenta del local se libera a la hora, pedido por Uriel
 
 - La cuenta del local se puede tomar desde otro celular después de 1 hora sin uso (antes 12). Las de los cadetes siguen en 12 horas (`horasLibre` en `api/index.js`).

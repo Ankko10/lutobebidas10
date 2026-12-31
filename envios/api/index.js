@@ -8,16 +8,17 @@ const env = (fin) => { const k = Object.keys(process.env).find((x) => x.endsWith
 class Aviso extends Error { constructor(m, s = 400) { super(m); this.status = s; } }
 
 // ---------- Redis (REST de Upstash) ----------
-let marcaBase = ""; // Upstash puede leer de una copia atrasada: con su marca, lo que se lee después de guardar ya lo incluye
+let copia = null, marcaBase = ""; // Upstash puede leer de una copia atrasada: con su marca, lo que se lee después de guardar ya lo incluye
 async function redis(...cmds) {
   const url = env("KV_REST_API_URL") || env("UPSTASH_REDIS_REST_URL"), tok = env("KV_REST_API_TOKEN") || env("UPSTASH_REDIS_REST_TOKEN");
   if (!url || !tok) throw new Aviso("Falta conectar la base de datos.", 503);
   const r = await fetch(url.replace(/\/$/, "") + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", ...(marcaBase ? { "upstash-sync-token": marcaBase } : {}) }, body: JSON.stringify(cmds) });
   if (!r.ok) throw new Aviso("La base de datos no responde. Probá de nuevo.", 503);
   marcaBase = r.headers.get("upstash-sync-token") || marcaBase;
+  if (cmds.some((c) => !/^H?GET/.test(c[0]) && c[1] !== LEE && c[1] !== SIGUE)) copia = null; // algo cambió: la próxima lectura va a la base
   return (await r.json()).map((x) => { if (x.error) throw new Error(x.error); return x.result; });
 }
-const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número, "s:<usuario>" sesión abierta, "v" cuántos cambios hubo (así la pantalla descarta una respuesta atrasada)
+const K = "luto:estado"; // hash: "o:<id>" pedido, "c:<n>" cadete, "n" último número, "s:<usuario>" sesiones abiertas, "v" cuántos cambios hubo (así la pantalla descarta una respuesta atrasada)
 const CAS = "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then if ARGV[3]=='' then redis.call('HDEL',KEYS[1],ARGV[1]) else redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) end redis.call('HINCRBY',KEYS[1],'v',1) return 1 end return 0";
 
 // guarda el pedido y la marca de que ya entró en un solo paso: o quedan los dos o ninguno
@@ -55,6 +56,11 @@ function armar(plano) { // HGETALL → {o:[...], c:[...]}
   return e;
 }
 const leer = async () => armar((await redis(["HGETALL", K]))[0]);
+// el local puede tener tres pantallas consultando a la vez: comparten la lectura unos segundos, para no pasar el límite gratis de la base
+function leerJuntos() {
+  if (!copia || Date.now() - copia.t > 4000) { const c = copia = { t: Date.now(), e: leer() }; c.e.catch(() => { if (copia === c) copia = null; }); }
+  return copia.e;
+}
 
 // Cambia un pedido sin pisar lo que otro haya guardado en el medio.
 async function cambiar(id, fn) {
@@ -82,23 +88,31 @@ function sesion(req) {
   const d = JSON.parse(Buffer.from(t, "base64url")), u = usuarios()[d.u];
   return u && d.v > Date.now() && d.m === marca(u) ? { rol: u.rol, c: u.c ?? -1, u: d.u, s: d.s || createHash("sha256").update(t).digest("hex").slice(0, 16) } : null; // las de antes no traen número de sesión: sale de la galleta
 }
-// Una cuenta se usa en un solo celular a la vez. Se guarda "sesión|celular|última vez"; con hora 0 está cerrada.
-// Si el celular se perdió, el local cierra la del cadete; cualquier cuenta se libera sola tras horasLibre sin usarse.
-const horasLibre = (u) => (usuarios()[u]?.rol === "local" ? 1 : 12), ANOTA = 5 * 6e4, CERRADA = "-|-|0", LEE = "return redis.call('HGET',KEYS[1],ARGV[1])";
-const TOMA = "local s=redis.call('HGET',KEYS[1],ARGV[1]) if s then local d,t=string.match(s,'^[^|]*|([^|]*)|(%d+)$') if tonumber(t)>tonumber(ARGV[3]) and (ARGV[4]=='' or d~=ARGV[4]) then return 0 end end redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]) return 1";
+// Una cuenta de cadete se usa en un celular a la vez; la del local, en hasta tres. Se guarda "sesión|celular|última vez" por cada uno, separadas con ";"; con hora 0 está cerrada.
+// Si el celular se perdió, el local cierra la del cadete; cualquier lugar se libera solo tras horasLibre sin usarse.
+const esLocal = (u) => usuarios()[u]?.rol === "local", cupo = (u) => (esLocal(u) ? 3 : 1), horasLibre = (u) => (esLocal(u) ? 1 : 12);
+const ANOTA = 5 * 6e4, CERRADA = "-|-|0", LEE = "return redis.call('HGET',KEYS[1],ARGV[1])";
+// arma la lista q con las sesiones abiertas, salvo la propia
+const ABRE = "local q,yo={},false for s,d,t in string.gmatch(redis.call('HGET',KEYS[1],ARGV[1]) or '','([^|;]*)|([^|;]*)|(%d+)') do if s==ARGV[2] then yo=true elseif tonumber(t)>0 then q[#q+1]={s,d,t} end end ";
+const GUARDA = "local r={} for i,x in ipairs(q) do r[i]=table.concat(x,'|') end redis.call('HSET',KEYS[1],ARGV[1],#r>0 and table.concat(r,';') or '-|-|0') ";
+// devuelve 0 si no hay lugar; si no, la sesión sin uso que se cerró para hacerlo (o vacío)
+const TOMA = ABRE + "local n={} for _,x in ipairs(q) do if ARGV[3]=='' or x[2]~=ARGV[3] then n[#n+1]=x end end q=n local sale='' if #q>=tonumber(ARGV[6]) then local m=1 for i,x in ipairs(q) do if tonumber(x[3])<tonumber(q[m][3]) then m=i end end if tonumber(q[m][3])>tonumber(ARGV[5]) then return 0 end sale=table.remove(q,m)[1] end q[#q+1]={ARGV[2],ARGV[3],ARGV[4]} " + GUARDA + "return sale";
+const CIERRA = ABRE + "if yo or #q==0 then " + GUARDA + "end return 1";
 const celular = (b) => (/^[a-z0-9]{8,40}$/.test(b.cel) ? b.cel : "");
-const tomar = async (u, s, cel) => (await redis(["EVAL", TOMA, "1", K, "s:" + u, `${s}|${cel}|${Date.now()}`, String(Date.now() - horasLibre(u) * 36e5), cel]))[0] === 1;
+const tomar = async (u, s, cel) => (await redis(["EVAL", TOMA, "1", K, "s:" + u, s, cel, String(Date.now()), String(Date.now() - horasLibre(u) * 36e5), String(cupo(u))]))[0];
+const mia = (lista, s) => (lista || "").split(";").find((x) => x.startsWith(s + "|"));
 async function vigente(yo, guardada, cel) { // corta si la cuenta ya no está abierta en este celular
-  if (guardada?.split("|")[0] !== yo.s) [guardada] = await redis(["EVAL", LEE, "1", K, "s:" + yo.u]); // la copia leída pudo venir atrasada
+  if (!mia(guardada, yo.s)) [guardada] = await redis(["EVAL", LEE, "1", K, "s:" + yo.u]); // la copia leída pudo venir atrasada
   if (!guardada) { // sesión de antes de esta regla: queda con la cuenta la primera que aparece
-    if (await tomar(yo.u, yo.s, cel)) return;
+    if (await tomar(yo.u, yo.s, cel) !== 0) return;
     [guardada] = await redis(["EVAL", LEE, "1", K, "s:" + yo.u]); // otro pedido la anotó recién: puede ser este mismo celular
   }
-  const [s, d, t] = (guardada || "").split("|");
-  if (s !== yo.s) throw new Aviso(+t ? "Tu cuenta se abrió en otro celular." : "Se cerró la sesión. Entrá de nuevo.", 401);
-  if (Date.now() - t > ANOTA) await redis(["EVAL", CAS, "1", K, "s:" + yo.u, guardada, `${s}|${d || cel}|${Date.now()}`]);
+  const m = mia(guardada, yo.s);
+  if (!m) throw new Aviso(guardada && guardada !== CERRADA ? "Tu cuenta se abrió en otro celular." : "Se cerró la sesión. Entrá de nuevo.", 401);
+  const [s, d, t] = m.split("|");
+  if (Date.now() - t > ANOTA) await redis(["EVAL", CAS, "1", K, "s:" + yo.u, guardada, guardada.replace(m, `${s}|${d || cel}|${Date.now()}`)]);
 }
-async function cerrar(yo) { const [v] = await redis(["HGET", K, "s:" + yo.u]); if (!v || v.startsWith(yo.s + "|")) await redis(["HSET", K, "s:" + yo.u, CERRADA]); }
+const cerrar = (yo) => redis(["EVAL", CIERRA, "1", K, "s:" + yo.u, yo.s]);
 const galleta = (v, seg) => `s=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${seg}`;
 async function entrar(req, res, b) {
   const n = String(b.u || "").trim().toLowerCase().slice(0, 40), ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
@@ -113,8 +127,10 @@ async function entrar(req, res, b) {
   if (!u || !ok) { await redis(["INCR", ku], ["EXPIRE", ku, "3600", "NX"]); throw new Aviso("Usuario o contraseña incorrectos.", 401); }
   await redis(["DEL", k]);
   const s = randomBytes(8).toString("hex"), cel = celular(b), [antes] = await redis(["HGET", K, "s:" + n]);
-  if (!await tomar(n, s, cel)) throw new Aviso("Esta cuenta está abierta en otro celular o navegador. Tocá Salir ahí para usarla acá. " + (u.rol === "local" ? "Si no lo tenés, se libera después de 1 hora sin usarse." : "Si no lo tenés, pedile al local que cierre esa sesión."), 409);
-  if (antes && antes.split("|")[1] !== cel) await redis(["DEL", buzon(u.c ?? -1)]); // el celular anterior deja de recibir avisos
+  const sale = await tomar(n, s, cel);
+  if (sale === 0) throw new Aviso(u.rol === "local" ? "Esta cuenta ya está abierta en 3 celulares o navegadores. Tocá Salir en uno para usarla acá. Si no podés, se libera el que pase 1 hora sin usarse." : "Esta cuenta está abierta en otro celular o navegador. Tocá Salir ahí para usarla acá. Si no lo tenés, pedile al local que cierre esa sesión.", 409);
+  // el celular que se quedó sin la cuenta deja de recibir avisos
+  if (u.rol === "local") { if (sale) await callar(sale); } else if (antes && antes.split("|")[1] !== cel) await redis(["DEL", buzon(u.c)]);
   const t = Buffer.from(JSON.stringify({ u: n, s, m: marca(u), v: Date.now() + DIAS_SESION * 864e5 })).toString("base64url");
   res.setHeader("Set-Cookie", galleta(t + "." + firma(t), DIAS_SESION * 86400));
   return { rol: u.rol, c: u.c ?? -1, u: n, s };
@@ -149,6 +165,10 @@ async function notificar({ para, t, b }) { // si falla no afecta al pedido
     if (muertos.length) await redis(["HDEL", buzon(para), ...muertos]);
   } catch (e) { console.error("aviso", e.message); }
 }
+async function callar(s) { // los anotados antes de guardar la sesión no se distinguen: se borran y se anotan solos al abrir la app
+  const [h] = await redis(["HGETALL", buzon(-1)]), l = Array.isArray(h) ? h : Object.entries(h || {}).flat(), x = l.filter((_, i) => { if (i % 2) return false; const a = JSON.parse(l[i + 1]); return !a.s || a.s === s; });
+  if (x.length) await redis(["HDEL", buzon(-1), ...x]);
+}
 const campoDe = (e) => createHash("sha256").update(e).digest("hex").slice(0, 16);
 async function suscribir(b, yo) {
   const s = b.sub || {}, e = String(s.endpoint || "");
@@ -158,7 +178,7 @@ async function suscribir(b, yo) {
   if (Buffer.from(k, "base64url").length !== 65 || Buffer.from(a, "base64url").length !== 16) throw new Aviso("Este navegador no permite avisos.");
   const [n] = await redis(["HLEN", buzon(yo.c)]); if (n >= 8) await redis(["DEL", buzon(yo.c)]); // quedaron celulares viejos: se vuelven a anotar solos al abrir
   // un celular recibe solo los avisos del usuario con el que entró por última vez
-  await redis(...[-1, 0, 1, 2].filter((c) => c !== yo.c).map((c) => ["HDEL", buzon(c), campoDe(e)]), ["HSET", buzon(yo.c), campoDe(e), JSON.stringify({ e, k, a })], ["EXPIRE", buzon(yo.c), String(60 * 86400)]);
+  await redis(...[-1, 0, 1, 2].filter((c) => c !== yo.c).map((c) => ["HDEL", buzon(c), campoDe(e)]), ["HSET", buzon(yo.c), campoDe(e), JSON.stringify({ e, k, a, s: yo.s })], ["EXPIRE", buzon(yo.c), String(60 * 86400)]);
 }
 const lugarDe = (o) => o.calle + (o.alt ? " " + o.alt : "") + (o.esq ? " y " + o.esq : "");
 function aviso(a, o, yo) { // a quién hay que avisarle de cada acción
@@ -278,7 +298,7 @@ export default async function handler(req, res) {
     if (a === "seguir") return res.status(200).json(await seguimiento(b)); // sin usuario: alcanza con el código del link
     const yo = sesion(req); if (!yo) throw new Aviso("Entrá con tu usuario.", 401);
     // consultar y mandar la ubicación ya leen todo: la sesión sale de ahí, sin otra consulta
-    let e = a === "estado" || a === "gps" ? await leer() : null;
+    let e = a === "estado" && yo.rol === "local" ? await leerJuntos() : a === "estado" || a === "gps" ? await leer() : null;
     await vigente(yo, e ? e.s[yo.u] : (await redis(["HGET", K, "s:" + yo.u]))[0], celular(b));
     if (a === "dia") {
       if (yo.rol !== "local") throw new Aviso("No permitido.", 403);
