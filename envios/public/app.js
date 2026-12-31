@@ -165,21 +165,22 @@ function avisar() {
 }
 
 // Notificaciones: llegan aunque la página esté cerrada o el celular bloqueado
-let avisos = false, reg = null;
+let avisos = false, reg = null, renovar = () => {};
 const puede = () => reg && "PushManager" in window && "Notification" in window && base && base.av;
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; anotar(); if (S) pintar(); }).catch(() => {});
   navigator.serviceWorker.addEventListener("message", () => mirar());
-  let habia = !!navigator.serviceWorker.controller, cambio = false, miro = Date.now(), toque = Date.now();
-  navigator.serviceWorker.addEventListener("controllerchange", () => { cambio = habia; habia = true; });
+  let habia = !!navigator.serviceWorker.controller, cambio = false, miro = Date.now(), toque = Date.now(), pedida = 0;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { cambio = habia; habia = true; if (Date.now() - pedida < 15e3) aplica(true); });
   // versión nueva: se busca cada 5 minutos y se aplica sola cuando nadie la está mirando o pasan 30 segundos sin tocarla, nunca con algo a medio hacer
   const busca = () => { if (reg && !document.hidden && Date.now() - miro > 3e5) { miro = Date.now(); reg.update().catch(() => {}); } };
-  const aplica = () => {
+  const aplica = (ya) => { // ya: la pidió la persona, no hace falta esperar a que deje de tocar
     if (!cambio || document.querySelector("dialog[open]")) return;
-    if (!document.hidden && (Date.now() - toque < 3e4 || mandando || faltan.length || hist || !navigator.onLine || document.activeElement?.matches("input"))) return;
+    if (!document.hidden && (!ya && Date.now() - toque < 3e4 || mandando || faltan.length || hist || !navigator.onLine || document.activeElement?.matches("input"))) return;
     cambio = false; try { if (audio && audio.state === "running") sessionStorage.setItem("luto:sonido", 1); } catch { /* suena desde el próximo toque */ }
     location.reload();
   };
+  renovar = () => { pedida = miro = Date.now(); if (cambio) aplica(true); else reg?.update().catch(() => {}); };
   for (const t of ["pointerdown", "keydown", "scroll"]) addEventListener(t, () => { toque = Date.now(); }, { passive: true });
   document.addEventListener("visibilitychange", () => { if (document.hidden) aplica(); else { toque = Date.now(); busca(); } });
   setInterval(() => { busca(); aplica(); }, 1e4);
@@ -510,6 +511,32 @@ $("form").addEventListener("submit", async (e) => {
   try { const j = await api(ed ? "editar" : "crear", ed ? { id: ed, o } : { o, cad: sel, k: claveNueva }); recibir(j, ++turno); guardado = $("dlg").open; $("dlg").close(); if (leido) ultimo = leido; toast(ed ? "Pedido actualizado" : sel < 0 ? "Guardado, sin cadete" : `Le llegó al cadete ${sel + 1}`); } catch (x) { $("er").textContent = x.message; }
   $("fg").disabled = false;
 });
+{ // deslizar el dedo hacia abajo desde arriba de todo: trae los pedidos y, si hay, la versión nueva
+  const t = $("tira"), FALTA = 60; let y0 = null, x0 = 0, d = 0, va = false, anda = false; // va: ya se sabe que es este gesto
+  const pone = (n) => { d = n; const sola = $("main").classList.contains("lleno"); t.classList.toggle("sola", sola); $("main").style.transform = n && !sola ? `translateY(${n}px)` : ""; t.style.transform = `translateY(${n / 2 - 22}px)`; t.style.opacity = Math.min(1, n / 40); t.firstElementChild.style.transform = `rotate(${n * 6}deg)`; t.classList.toggle("lista", n >= FALTA); };
+  const guardar = () => { t.classList.add("suelta"); pone(0); setTimeout(() => { if (!va && !anda) t.hidden = true; }, 220); };
+  const deja = () => { y0 = null; if (va) { va = false; guardar(); } };
+  addEventListener("touchstart", (e) => {
+    if (e.touches.length > 1) return deja();
+    if (!S || anda || scrollY > 0 || document.querySelector("dialog[open]") || e.target.closest(".map,#barra,#toast,input")) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
+    if (!va) { if (Math.max(Math.abs(y), x) < 8) return; if (y < x || scrollY > 0) { y0 = null; return; } va = true; t.hidden = false; t.classList.remove("suelta"); }
+    if (e.cancelable) e.preventDefault();
+    pone(Math.max(0, Math.min(84, y * .45)));
+  }, { passive: false });
+  addEventListener("touchcancel", deja);
+  addEventListener("touchend", async () => {
+    if (!va || d < FALTA) return deja();
+    y0 = null; va = false; anda = true; t.classList.add("suelta", "gira"); pone(FALTA);
+    renovar(); await Promise.all([mirar(), new Promise((r) => setTimeout(r, 600))]);
+    anda = false; t.classList.remove("gira"); guardar();
+    if (S && $("red").hidden && ($("toast").hidden || $("undo").hidden)) toast("Actualizado");
+  });
+}
 { // la entrada se ve una vez al abrir; al actualizar no, y un toque la saltea
   const e = $("entrada"), saca = () => e.remove(); let ya = false; try { ya = sessionStorage.getItem("luto:entro"); sessionStorage.setItem("luto:entro", 1); } catch { /* se ve siempre */ }
   if (ya) saca(); else { e.addEventListener("pointerdown", saca); e.addEventListener("animationend", (x) => { if (x.target === e) saca(); }); }

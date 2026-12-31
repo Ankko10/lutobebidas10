@@ -67,6 +67,35 @@ button { cursor: pointer; }
     font-size: 0.76rem;
     font-weight: 700;
 }
+/* Deslizar hacia abajo para actualizar: la página baja con el dedo y la flecha aparece en el hueco. */
+html { overscroll-behavior-y: contain; }
+.pull-refresh {
+    position: fixed;
+    top: 66px;
+    left: calc(50% - 22px);
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: var(--muted);
+    pointer-events: none;
+}
+.pull-refresh[hidden] { display: none; }
+.pull-refresh svg {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.pull-refresh.ready { color: var(--accent); }
+.pull-refresh.released, .pull-refresh.released + main { transition: transform 0.22s ease-out, opacity 0.22s; }
+.pull-refresh.spinning svg { animation: refresh-spin 0.8s linear infinite; }
+@keyframes refresh-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .pull-refresh.spinning svg { animation: none; } }
 .cart-button > span { display: none; }
 .cart-button strong {
     display: grid;
