@@ -110,3 +110,8 @@ Aprendido:
 ## 2026-12-27: links del catálogo
 
 - "Catálogo" y "Editor del catálogo" abren https://lutobebidas.vercel.app, también al compartir. El link de github.io sigue activo.
+
+## 2026-12-31: nombre de quien recibe
+
+- El catálogo pide el nombre en los envíos y lo manda como "Nombre: ...". `leer.js` lo toma de esa línea y el cadete lo ve debajo de la dirección, donde ya se mostraba.
+- La app abierta busca versión nueva cada 5 minutos y se actualiza sola: al dejar de mirarla o tras 30 segundos sin tocarla. Espera si hay un pedido abierto, un cambio sin mandar, un campo en uso o no hay señal. Prueba: `pruebas/actualiza.js`.

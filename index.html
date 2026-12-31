@@ -105,6 +105,11 @@
                     Dirección / barrio y referencia
                     <input id="address-input" type="text" autocomplete="street-address" placeholder="Dirección, barrio y referencia">
                 </label>
+                <div id="name-field" class="phone-field" hidden>
+                    <label for="name-input">Nombre de quien recibe *</label>
+                    <input id="name-input" type="text" autocomplete="name" maxlength="60" placeholder="Ej. Juan Pérez" aria-required="true" aria-describedby="name-warning">
+                    <p id="name-warning" class="phone-warning" role="alert" hidden></p>
+                </div>
                 <div id="phone-field" class="phone-field" hidden>
                     <label for="phone-input">Tu teléfono *</label>
                     <input id="phone-input" type="tel" autocomplete="tel" placeholder="Ej. 342 555 0147" aria-required="true" aria-describedby="phone-warning">
