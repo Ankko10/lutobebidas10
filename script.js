@@ -19,6 +19,7 @@ const VERSION_STORAGE = "luto-version";
 const VERSION_CHECK_MS = 5 * 60 * 1000;
 const IDLE_MS = 30 * 1000;
 const TRACKING_CHECK_MS = 60 * 1000;
+const PULL_PX = 60;
 
 const COMBO_IDS = new Set([
     "910","912","913","914","915","916","917","920","921",
@@ -43,7 +44,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
     [
-        "search-input","clear-search","category-select","sort-select","reload-button","refresh-button",
+        "search-input","clear-search","category-select","sort-select","reload-button","pull-refresh","main",
         "catalog-list","cart-button","cart-count","order-summary","summary-count",
         "summary-total","view-order","cart-modal","cart-items","cart-total",
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
@@ -82,7 +83,7 @@ function bindEvents() {
         renderCatalog();
     });
     elements.reloadButton.addEventListener("click", loadProducts);
-    elements.refreshButton.addEventListener("click", refreshCatalog);
+    bindPullToRefresh();
     elements.cartButton.addEventListener("click", openCart);
     elements.viewOrder.addEventListener("click", openCart);
     elements.whatsappButton.addEventListener("click", sendWhatsAppOrder);
@@ -127,16 +128,69 @@ function bindEvents() {
     window.setInterval(checkTracking, TRACKING_CHECK_MS);
 }
 
-// La flecha de arriba: trae precios y stock, y la versión nueva de la página si la hay.
-async function refreshCatalog() {
-    if (elements.refreshButton.classList.contains("spinning")) return;
-    elements.refreshButton.classList.add("spinning");
-    const [loaded] = await Promise.all([
-        loadProducts(), new Promise((resolve) => window.setTimeout(resolve, 600))
-    ]);
-    elements.refreshButton.classList.remove("spinning");
-    showToast(loaded ? "Catálogo actualizado" : "No se pudo actualizar. Revisá internet.");
-    if (loaded) checkVersion(true);
+// Deslizar el dedo hacia abajo desde arriba de todo: aparece la flecha y, a cierta distancia, se actualiza.
+function bindPullToRefresh() {
+    const arrow = elements.pullRefresh;
+    const page = elements.main;
+    let startY = null, startX = 0, pulled = 0, pulling = false, refreshing = false;
+
+    const move = (distance) => {
+        pulled = distance;
+        page.style.transform = distance ? `translateY(${distance}px)` : "";
+        arrow.style.transform = `translateY(${distance / 2 - 22}px)`;
+        arrow.style.opacity = Math.min(1, distance / 40);
+        arrow.firstElementChild.style.transform = `rotate(${distance * 6}deg)`;
+        arrow.classList.toggle("ready", distance >= PULL_PX);
+    };
+    const close = () => {
+        arrow.classList.add("released");
+        move(0);
+        window.setTimeout(() => { if (!pulling && !refreshing) arrow.hidden = true; }, 240);
+    };
+    const cancel = () => {
+        startY = null;
+        if (pulling) { pulling = false; close(); }
+    };
+
+    window.addEventListener("touchstart", (event) => {
+        if (event.touches.length > 1) return cancel();
+        if (refreshing || window.scrollY > 0 || document.querySelector(".modal.open, .photo-modal.open") ||
+            event.target.closest("input, select, .fixed-bottom-container")) return;
+        startY = event.touches[0].clientY;
+        startX = event.touches[0].clientX;
+    }, { passive: true });
+    window.addEventListener("touchmove", (event) => {
+        if (startY === null) return;
+        const y = event.touches[0].clientY - startY;
+        const x = Math.abs(event.touches[0].clientX - startX);
+        if (!pulling) {
+            if (Math.max(Math.abs(y), x) < 8) return;
+            if (y < x || window.scrollY > 0) { startY = null; return; }
+            pulling = true;
+            arrow.hidden = false;
+            arrow.classList.remove("released");
+            arrow.style.top = `${document.querySelector(".site-header").offsetHeight}px`;
+        }
+        if (event.cancelable) event.preventDefault();
+        move(Math.max(0, Math.min(84, y * 0.45)));
+    }, { passive: false });
+    window.addEventListener("touchcancel", cancel);
+    window.addEventListener("touchend", async () => {
+        if (!pulling || pulled < PULL_PX) return cancel();
+        startY = null;
+        pulling = false;
+        refreshing = true;
+        arrow.classList.add("released", "spinning");
+        move(PULL_PX);
+        const [loaded] = await Promise.all([
+            loadProducts(), new Promise((resolve) => window.setTimeout(resolve, 600))
+        ]);
+        refreshing = false;
+        arrow.classList.remove("spinning");
+        close();
+        showToast(loaded ? "Catálogo actualizado" : "No se pudo actualizar. Revisá internet.");
+        if (loaded) checkVersion(true);
+    });
 }
 
 async function loadProducts() {
