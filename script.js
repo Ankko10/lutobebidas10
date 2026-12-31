@@ -43,7 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
     [
-        "search-input","clear-search","category-select","sort-select","reload-button",
+        "search-input","clear-search","category-select","sort-select","reload-button","refresh-button",
         "catalog-list","cart-button","cart-count","order-summary","summary-count",
         "summary-total","view-order","cart-modal","cart-items","cart-total",
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
@@ -82,6 +82,7 @@ function bindEvents() {
         renderCatalog();
     });
     elements.reloadButton.addEventListener("click", loadProducts);
+    elements.refreshButton.addEventListener("click", refreshCatalog);
     elements.cartButton.addEventListener("click", openCart);
     elements.viewOrder.addEventListener("click", openCart);
     elements.whatsappButton.addEventListener("click", sendWhatsAppOrder);
@@ -126,6 +127,18 @@ function bindEvents() {
     window.setInterval(checkTracking, TRACKING_CHECK_MS);
 }
 
+// La flecha de arriba: trae precios y stock, y la versión nueva de la página si la hay.
+async function refreshCatalog() {
+    if (elements.refreshButton.classList.contains("spinning")) return;
+    elements.refreshButton.classList.add("spinning");
+    const [loaded] = await Promise.all([
+        loadProducts(), new Promise((resolve) => window.setTimeout(resolve, 600))
+    ]);
+    elements.refreshButton.classList.remove("spinning");
+    showToast(loaded ? "Catálogo actualizado" : "No se pudo actualizar. Revisá internet.");
+    if (loaded) checkVersion(true);
+}
+
 async function loadProducts() {
     const cached = readCatalogCache();
     if (cached && !state.products.length) {
@@ -153,6 +166,7 @@ async function loadProducts() {
         renderCatalog();
         updateCartUI();
         if (elements.cartModal.classList.contains("open")) renderCart();
+        return true;
     } catch (error) {
         console.error("No se pudieron cargar los productos:", error);
         if (!state.products.length) {
@@ -160,6 +174,7 @@ async function loadProducts() {
                 '<p class="error-state">No se pudo cargar el catálogo.<button id="retry-button" class="retry-button" type="button">Reintentar</button></p>';
             document.getElementById("retry-button").addEventListener("click", loadProducts);
         }
+        return false;
     } finally {
         elements.reloadButton.disabled = false;
         elements.reloadButton.textContent = "Actualizar";

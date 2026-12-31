@@ -67,6 +67,31 @@ button { cursor: pointer; }
     font-size: 0.76rem;
     font-weight: 700;
 }
+.refresh-button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 8px 0 auto;
+    padding: 0;
+    color: var(--text);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+}
+.refresh-button svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.refresh-button.spinning svg { animation: refresh-spin 0.8s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refresh-button.spinning svg { animation: none; } }
 .cart-button > span { display: none; }
 .cart-button strong {
     display: grid;
