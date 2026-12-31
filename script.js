@@ -48,6 +48,7 @@ function cacheElements() {
         "summary-total","view-order","cart-modal","cart-items","cart-total",
         "whatsapp-button","copy-order-button","clear-cart-button","toast",
         "delivery-select","pickup-address","address-field","address-input",
+        "name-field","name-input","name-warning",
         "phone-field","phone-input","phone-warning",
         "payment-select","transfer-warning","cash-field","cash-input","order-note","ice-suggestion",
         "cart-savings","stock-warning","photo-modal","photo-large","photo-title",
@@ -88,9 +89,12 @@ function bindEvents() {
     elements.clearCartButton.addEventListener("click", clearCartWithConfirmation);
     elements.deliverySelect.addEventListener("change", updateCheckoutFields);
     elements.paymentSelect.addEventListener("change", updateCheckoutFields);
-    ["deliverySelect","paymentSelect","addressInput","phoneInput","cashInput","orderNote"].forEach((key) =>
+    ["deliverySelect","paymentSelect","addressInput","nameInput","phoneInput","cashInput","orderNote"].forEach((key) =>
         elements[key].addEventListener("change", saveCheckoutFields)
     );
+    elements.nameInput.addEventListener("input", () => {
+        if (!elements.nameWarning.hidden) updateNameWarning();
+    });
     elements.phoneInput.addEventListener("input", () => {
         if (!elements.phoneWarning.hidden) updatePhoneWarning();
     });
@@ -714,6 +718,7 @@ function updateCheckoutFields() {
     const isDelivery = elements.deliverySelect.value === "envio";
     elements.pickupAddress.hidden = isDelivery;
     elements.addressField.hidden = !isDelivery;
+    elements.nameField.hidden = !isDelivery;
     elements.phoneField.hidden = !isDelivery;
     elements.cashField.hidden = elements.paymentSelect.value !== "efectivo";
     elements.transferWarning.hidden = elements.paymentSelect.value !== "transferencia";
@@ -725,6 +730,7 @@ function saveCheckoutFields() {
         localStorage.setItem(CHECKOUT_STORAGE, JSON.stringify({
             delivery: elements.deliverySelect.value,
             address: elements.addressInput.value,
+            name: elements.nameInput.value,
             phone: elements.phoneInput.value,
             payment: elements.paymentSelect.value,
             cash: elements.cashInput.value,
@@ -741,6 +747,7 @@ function loadCheckoutFields() {
         if (saved.delivery) elements.deliverySelect.value = saved.delivery;
         if (saved.payment) elements.paymentSelect.value = saved.payment;
         elements.addressInput.value = saved.address || "";
+        elements.nameInput.value = saved.name || "";
         elements.phoneInput.value = saved.phone || "";
         elements.cashInput.value = saved.cash || "";
         elements.orderNote.value = saved.note || "";
@@ -771,11 +778,23 @@ function updatePhoneWarning() {
     return valid;
 }
 
-// En los envíos no se puede mandar el pedido sin un teléfono.
-function blockMissingPhone() {
-    if (elements.deliverySelect.value !== "envio" || updatePhoneWarning()) return false;
-    elements.phoneInput.focus();
-    elements.phoneField.scrollIntoView({ block: "center" });
+function updateNameWarning() {
+    const valid = /\p{L}.*\p{L}/u.test(elements.nameInput.value);
+    elements.nameWarning.hidden = valid;
+    elements.nameWarning.textContent = "* Obligatorio para los envíos";
+    elements.nameInput.setAttribute("aria-invalid", String(!valid));
+    return valid;
+}
+
+// En los envíos no se puede mandar el pedido sin un nombre y un teléfono.
+function blockMissingContact() {
+    if (elements.deliverySelect.value !== "envio") return false;
+    const nameOk = updateNameWarning();
+    const phoneOk = updatePhoneWarning();
+    if (nameOk && phoneOk) return false;
+    const missing = nameOk ? "phone" : "name";
+    elements[`${missing}Input`].focus();
+    elements[`${missing}Field`].scrollIntoView({ block: "center" });
     return true;
 }
 
@@ -941,6 +960,8 @@ function buildOrderMessage() {
     lines.push(`Entrega: ${elements.deliverySelect.value === "envio" ? "Envío a domicilio" : "Retiro en local"}`);
     if (elements.deliverySelect.value === "envio") {
         lines.push(`Dirección: ${elements.addressInput.value.trim() || "A completar"}`);
+        // Luto Envíos lee el nombre y el teléfono de estas líneas (envios/public/leer.js).
+        lines.push(`Nombre: ${elements.nameInput.value.trim()}`);
         lines.push(`Teléfono: ${normalizePhone(elements.phoneInput.value)}`);
     } else lines.push("Dirección de retiro: José María Gutiérrez 1248, Santa Fe Capital");
     lines.push(`Medio de pago: ${elements.paymentSelect.value === "efectivo" ? "Efectivo" : "Transferencia"}`);
@@ -952,7 +973,7 @@ function buildOrderMessage() {
 }
 
 function sendWhatsAppOrder() {
-    if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
+    if (!state.cart.length || blockUnavailableOrder() || blockMissingContact()) return;
     saveCheckoutFields();
     const message = withTracking(buildOrderMessage());
     state.pendingOrder = {
@@ -964,7 +985,7 @@ function sendWhatsAppOrder() {
 }
 
 async function copyOrder() {
-    if (!state.cart.length || blockUnavailableOrder() || blockMissingPhone()) return;
+    if (!state.cart.length || blockUnavailableOrder() || blockMissingContact()) return;
     try {
         await navigator.clipboard.writeText(withTracking(buildOrderMessage()));
         showToast("Pedido copiado");
