@@ -115,3 +115,8 @@ Aprendido:
 
 - El catálogo pide el nombre en los envíos y lo manda como "Nombre: ...". `leer.js` lo toma de esa línea y el cadete lo ve debajo de la dirección, donde ya se mostraba.
 - La app abierta busca versión nueva cada 5 minutos y se actualiza sola: al dejar de mirarla o tras 30 segundos sin tocarla. Espera si hay un pedido abierto, un cambio sin mandar, un campo en uso o no hay señal. Prueba: `pruebas/actualiza.js`.
+
+## 2026-12-31: deslizar para actualizar
+
+- Desde arriba de todo, deslizar el dedo hacia abajo (unos 135 píxeles) y soltar trae los pedidos y busca versión nueva. Si se suelta antes, no hace nada. No se activa sobre el mapa, la barra de abajo ni con un pedido abierto. Prueba: `pruebas/deslizar.js`.
+- Se apagó el gesto propio de Chrome (`overscroll-behavior`), que recargaba todo y se superponía.
