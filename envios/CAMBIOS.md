@@ -118,5 +118,5 @@ Aprendido:
 
 ## 2026-12-31: deslizar para actualizar
 
-- Desde arriba de todo, deslizar el dedo hacia abajo (unos 135 píxeles) y soltar trae los pedidos y busca versión nueva. Si se suelta antes, no hace nada. No se activa sobre el mapa, la barra de abajo ni con un pedido abierto. Prueba: `pruebas/deslizar.js`.
+- Desde arriba de todo, deslizar el dedo hacia abajo (unos 135 píxeles) baja la pantalla y muestra la flecha, como el inicio de Twitter; al soltar trae los pedidos y busca versión nueva. Si se suelta antes, no hace nada. No se activa sobre el mapa, la barra de abajo ni con un pedido abierto. Prueba: `pruebas/deslizar.js`.
 - Se apagó el gesto propio de Chrome (`overscroll-behavior`), que recargaba todo y se superponía.

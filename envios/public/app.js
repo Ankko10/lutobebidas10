@@ -513,7 +513,7 @@ $("form").addEventListener("submit", async (e) => {
 });
 { // deslizar el dedo hacia abajo desde arriba de todo: trae los pedidos y, si hay, la versión nueva
   const t = $("tira"), FALTA = 60; let y0 = null, x0 = 0, d = 0, va = false, anda = false; // va: ya se sabe que es este gesto
-  const pone = (n) => { d = n; t.style.transform = `translateY(${n - 52}px)`; t.firstElementChild.style.transform = `rotate(${n * 4}deg)`; t.classList.toggle("lista", n >= FALTA); };
+  const pone = (n) => { d = n; const sola = $("main").classList.contains("lleno"); t.classList.toggle("sola", sola); $("main").style.transform = n && !sola ? `translateY(${n}px)` : ""; t.style.transform = `translateY(${n / 2 - 22}px)`; t.style.opacity = Math.min(1, n / 40); t.firstElementChild.style.transform = `rotate(${n * 6}deg)`; t.classList.toggle("lista", n >= FALTA); };
   const guardar = () => { t.classList.add("suelta"); pone(0); setTimeout(() => { if (!va && !anda) t.hidden = true; }, 220); };
   const deja = () => { y0 = null; if (va) { va = false; guardar(); } };
   addEventListener("touchstart", (e) => {
