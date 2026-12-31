@@ -120,7 +120,9 @@ function mapear() {
     mapa = new Mapa($("mapa"), (h) => { const o = h && h.id && by(h.id); if (o) ver(o); }); mf = new Mapa($("mf"), (_, w) => { pin(w[0], w[1]); mf.draw(); }); pintar();
   }).catch((e) => { listo = null; throw e; });
 }
-addEventListener("pointerdown", () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch { /* sin sonido */ } }, { once: true }); // el navegador pide un toque antes de dejar sonar
+const sonido = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { /* sin sonido */ } };
+addEventListener("pointerdown", sonido, { once: true }); // el navegador pide un toque antes de dejar sonar
+try { if (sessionStorage.getItem("luto:sonido")) { sessionStorage.removeItem("luto:sonido"); sonido(); } } catch { /* suena desde el próximo toque */ } // se actualizó sola: sigue sonando si el navegador lo permite
 // antes de la clave se elige a dónde ir; el catálogo y su editor son otra página, con su propia contraseña
 const puerta = (envios) => { $("puertas").hidden = envios; $("clave").hidden = !envios; $("le").textContent = ""; };
 $("ia").addEventListener("click", () => { puerta(true); $("lu").focus(); });
@@ -168,10 +170,19 @@ const puede = () => reg && "PushManager" in window && "Notification" in window &
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; anotar(); if (S) pintar(); }).catch(() => {});
   navigator.serviceWorker.addEventListener("message", () => mirar());
-  let habia = !!navigator.serviceWorker.controller, cambio = false; // versión nueva: se aplica cuando nadie la está mirando
+  let habia = !!navigator.serviceWorker.controller, cambio = false, miro = Date.now(), toque = Date.now();
   navigator.serviceWorker.addEventListener("controllerchange", () => { cambio = habia; habia = true; });
-  let miro = Date.now();
-  document.addEventListener("visibilitychange", () => { if (document.hidden ? cambio && !document.querySelector("dialog[open]") : false) location.reload(); else if (!document.hidden && reg && Date.now() - miro > 18e5) { miro = Date.now(); reg.update().catch(() => {}); } });
+  // versión nueva: se busca cada 5 minutos y se aplica sola cuando nadie la está mirando o pasan 30 segundos sin tocarla, nunca con algo a medio hacer
+  const busca = () => { if (reg && !document.hidden && Date.now() - miro > 3e5) { miro = Date.now(); reg.update().catch(() => {}); } };
+  const aplica = () => {
+    if (!cambio || document.querySelector("dialog[open]")) return;
+    if (!document.hidden && (Date.now() - toque < 3e4 || mandando || faltan.length || hist || !navigator.onLine || document.activeElement?.matches("input"))) return;
+    cambio = false; try { if (audio && audio.state === "running") sessionStorage.setItem("luto:sonido", 1); } catch { /* suena desde el próximo toque */ }
+    location.reload();
+  };
+  for (const t of ["pointerdown", "keydown", "scroll"]) addEventListener(t, () => { toque = Date.now(); }, { passive: true });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) aplica(); else { toque = Date.now(); busca(); } });
+  setInterval(() => { busca(); aplica(); }, 1e4);
 }
 async function anotar(pedir) {
   if (!puede() || !S) return;
