@@ -105,7 +105,7 @@ function ritmo() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (gps.no) ubicar(); mirar(); despierta(); } });
 
 // ---------- ingreso ----------
-function fuera() { S = base = null; insignia(0); faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; puerta(false); }
+function fuera() { S = base = null; insignia(0); faltan = []; clearTimeout(reintento); reintento = 0; guarda("luto:ultimo", null); red(""); clearTimeout(reloj); apagar(); vistos = null; dibujo = firmaPins = barra = ultimo = ""; ponerTab("pedidos"); hist = null; Object.keys(dias).forEach((d) => delete dias[d]); document.querySelectorAll("dialog[open]").forEach((d) => d.close()); $("todo").hidden = true; $("login").hidden = false; puerta(false); }
 async function dentro(j) {
   $("login").hidden = true; $("todo").hidden = false; $("lp").value = "";
   faltan = lee(cajon(j.yo)) || [];
@@ -270,6 +270,23 @@ function ped(o, n) {
   const p = PASO[o.st];
   return `<button type="button" class="ped" data-a="ver" data-id="${o.id}" style="--c:${o.cad >= 0 && p !== undefined ? COL[o.cad] : "var(--mut)"}"><span class="nu">${n || I(o.st === "ok" ? "ok" : o.st === "no" ? "no" : "bolsa")}</span><span class="tx"><b>${esc(dir(o))}</b><span class="li">${linea(o)}</span><span class="es${tarda(o) ? " tarde" : ""}">${estado(o)}</span></span><span class="pl">${cobro(o)}</span>${p ? `<span class="pr" aria-hidden="true" style="--a:${[0, 0, 55, 100][p]}%">${I("reparto")}</span>` : ""}</button>`;
 }
+// Total de cada día: lo archivado (se pide una vez) más lo que sigue en pantalla. El envío va aparte. El día es el de Argentina en que se entregó.
+const dias = {}, diaDe = (t) => new Date(t - 108e5).toISOString().slice(0, 10);
+function delDia(d) { // null: todavía no llegó lo archivado
+  const g = dias[d] ||= { o: new Map(), t: 0, listo: false };
+  if (!g.pide && Date.now() - g.t > (g.listo ? 6e5 : 15e3)) { // cada 10 minutos se vuelve a pedir, por si la pantalla estuvo dormida
+    g.pide = true; g.t = Date.now();
+    api("dia", { d }).then((r) => { r.o.forEach((o) => g.o.has(o.id) || g.o.set(o.id, o)); g.listo = true; g.mal = false; }, () => { g.mal = true; }).finally(() => { g.pide = false; if (S?.yo.rol === "local" && tab === "fin") pintar(); });
+  }
+  for (const o of S.o) if (o.st === "ok" && diaDe(o.h) === d) g.o.set(o.id, o); else g.o.delete(o.id); // lo de la pantalla manda: pudo reabrirse
+  return g.listo ? [...g.o.values()].filter((o) => o.st === "ok").sort((a, b) => b.h - a.h) : null;
+}
+function totalDia(d) {
+  const l = delDia(d), n = new Date(d + "T12:00Z").toLocaleDateString("es-AR", { weekday: "long", timeZone: "UTC" }), s = (k) => l.reduce((t, o) => t + (o[k] || 0), 0);
+  const cab = `<b>${n[0].toUpperCase() + n.slice(1)} ${d.slice(8)}/${d.slice(5, 7)}</b>`;
+  if (!l) return `<div class="caj dia">${cab}<p class="nota">${dias[d].mal ? "No se pudo calcular. Revisá internet." : "Calculando…"}</p></div>`;
+  return `<div class="caj dia"><div>${cab}<span>${l.length} ${l.length === 1 ? "entregado" : "entregados"}</span></div><div class="nus"><span><b>${$$(s("total"))}</b>pedidos</span><span><b>${$$(s("envio"))}</b>envíos</span><span><b>${$$(s("total") + s("envio"))}</b>total</span></div></div>`;
+}
 const sinCad = () => S.o.filter((o) => o.st === "sin"), fallidos = () => S.o.filter((o) => o.st === "no" && !o.cerr);
 const L_ = {
   pedidos() {
@@ -289,7 +306,7 @@ const L_ = {
   fin() {
     const f = S.o.filter((o) => o.st === "ok").sort((a, b) => b.h - a.h); // lo cancelado no va al historial
     const ok = f, prom = ok.length ? Math.max(1, Math.round(ok.reduce((s, o) => s + o.h - o.t, 0) / ok.length / 6e4)) : 0, cobrado = ok.reduce((s, o) => s + (o.cob === 1 ? todo(o) : 0), 0);
-    return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span>${cobrado ? `<span><b>${$$(cobrado)}</b>en efectivo</span>` : ""}</div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados.")) + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") : '<p class="nota">Ese día no tiene pedidos archivados.</p>' : "");
+    return (ok.length ? `<div class="caj"><div class="nus"><span><b>${ok.length}</b>${ok.length === 1 ? "entregado" : "entregados"}</span><span><b>${prom < 60 ? prom + " min" : Math.floor(prom / 60) + " h " + prom % 60}</b>demora promedio</span>${cobrado ? `<span><b>${$$(cobrado)}</b>en efectivo</span>` : ""}</div></div>` : "") + (f.length ? f.map((o) => ped(o)).join("") : vacio("vaso", "Todavía no hay entregas", "Acá quedan los pedidos entregados.")) + `<h2>Total de cada día</h2>` + [...new Set([diaDe(Date.now() - desfase), diaDe(Date.now() - desfase - 864e5), ...f.map((o) => diaDe(o.h))])].map(totalDia).join("") + `<h2>Otro día</h2><div class="par"><input type="date" id="fecha" aria-label="Día" value="${hist ? hist.d : ""}">${B("dia", 0, "Buscar")}</div>` + (hist ? hist.o.length ? hist.o.map((o) => ped(o)).join("") + totalDia(hist.d) : '<p class="nota">Ese día no tiene pedidos entregados.</p>' : "");
   },
 };
 const irA = (o) => `https://www.google.com/maps/dir/?api=1&destination=${(M.lat - o.y / M.ky).toFixed(6)},${(M.lon + o.x / M.kx).toFixed(6)}`;
@@ -379,7 +396,7 @@ async function tocar(b) {
   const { a, id } = b.dataset, o = by(id) || (hist && hist.o.find((x) => x.id === +id));
   if (a === "ver") return o && ver(o);
   if (a === "avisos") return anotar(true); if (a === "instalar") return instalar(); if (a === "gpsayuda") return ayudaGps(); if (a === "gps") { ubicar(); return pintar(); } if (a === "asignar") return asignar(o); if (a === "cortar") return cortar(+id); if (a === "obs" || a === "no") return motivo(o, a === "no");
-  if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { hist = { d, o: (await api("dia", { d })).o.filter((x) => x.st === "ok") }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
+  if (a === "dia") { const d = $("fecha").value; if (!d) return toast("Elegí un día."); try { const g = dias[d] ||= { o: new Map(), t: 0 }; (await api("dia", { d })).o.forEach((x) => g.o.set(x.id, x)); g.listo = true; hist = { d, o: delDia(d) }; b.focus(); pintar(); } catch (x) { toast(x.message); } return; }
   if (a === "pegar" || a === "ed") {
     let t = ""; if (a === "pegar") try { t = (await navigator.clipboard.readText()).trim(); } catch { /* sin permiso: se pega a mano */ }
     try { await mapear(); } catch { return toast("No se pudo cargar el mapa. Revisá internet."); }
