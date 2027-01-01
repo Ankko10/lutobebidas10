@@ -120,3 +120,14 @@ Aprendido:
 
 - Desde arriba de todo, deslizar el dedo hacia abajo (unos 135 píxeles) baja la pantalla y muestra la flecha, como el inicio de Twitter; al soltar trae los pedidos y busca versión nueva. Si se suelta antes, no hace nada. No se activa sobre el mapa, la barra de abajo ni con un pedido abierto. Prueba: `pruebas/deslizar.js`.
 - Se apagó el gesto propio de Chrome (`overscroll-behavior`), que recargaba todo y se superponía.
+
+## 2027-01-01: el teléfono, a la vista del cadete
+
+- El cadete ve el número debajo del nombre y lo toca para llamar. Antes solo estaba el botón "Llamar", que desaparecía si el pedido no tenía teléfono. Ahora en ese caso dice "Sin teléfono cargado".
+- `leer.js` reconoce también "tel 4555014", "cel: 11 5555 0147" y parecidos en mensajes escritos a mano. Antes se perdían o iban a parar a lo pedido.
+
+## 2027-01-01: total de cada día
+
+- En Terminados, debajo de la lista, el local ve por día (hoy, ayer y el que busque): entregados, pedidos, envíos y total. Suma lo archivado y lo que sigue en pantalla, sin repetir, y solo lo entregado. El día es el de Argentina en que se entregó. No cambia el servidor. Prueba: `pruebas/totales.js`.
+- "Otro día" ahora trae también lo entregado hace menos de 12 horas, que todavía no está archivado.
+- Uriel no quiso un PDF dentro de la app: se hizo y se sacó sin publicar.
